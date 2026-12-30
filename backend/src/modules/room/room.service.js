@@ -301,9 +301,19 @@ class RoomService {
       presenterUserId && onlineIds.has(presenterUserId),
     );
 
-    // Keep the current presenter while online. If they disconnect, prefer the
-    // owner, then the earliest joined online admin. Only one user is selected.
-    if (!presenterOnline) {
+    const currentPresenterMembership = room.memberships.find(
+      (member) => member.userId === presenterUserId,
+    );
+
+    // An explicit handover to the owner remains assigned to the owner even
+    // while they are offline. Other disconnected/invalid presenters can still
+    // use the normal owner-first online fallback.
+    const preserveOfflineOwner =
+      currentPresenterMembership?.role === "OWNER" && !presenterOnline;
+
+    // If a non-owner presenter disconnects, prefer the online owner, then
+    // the earliest joined online admin. Only one user is selected.
+    if (!presenterOnline && !preserveOfflineOwner) {
       const onlineOwner = room.memberships.find(
         (member) => member.role === "OWNER" && onlineIds.has(member.userId),
       );
