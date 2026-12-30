@@ -80,13 +80,40 @@ export default function registerPageEvents(io, socket) {
 
       if (!ensureSameRoom(socket, board.roomId, acknowledge)) return;
 
-      if (action === "activated") {
-        const membership = await RoomService.getMembership(
-          socket.currentRoomId,
-          socket.user.id,
-        );
+      const membership = await RoomService.getMembership(
+        socket.currentRoomId,
+        socket.user.id,
+      );
 
-        if (!membership || !["OWNER", "ADMIN"].includes(membership.role)) {
+      if (!membership) {
+        return acknowledge({ success: false, message: "Room membership required." });
+      }
+
+      // This socket event is only a notification channel, but it must still
+      // enforce the same role boundaries as the REST mutation it represents.
+      if (
+        action === "created" &&
+        !["OWNER", "ADMIN", "EDITOR"].includes(membership.role)
+      ) {
+        return acknowledge({ success: false, message: "You cannot create pages." });
+      }
+
+      if (
+        action === "updated" &&
+        !["OWNER", "ADMIN", "EDITOR"].includes(membership.role)
+      ) {
+        return acknowledge({ success: false, message: "You cannot update pages." });
+      }
+
+      if (
+        action === "deleted" &&
+        !["OWNER", "ADMIN"].includes(membership.role)
+      ) {
+        return acknowledge({ success: false, message: "You cannot delete pages." });
+      }
+
+      if (action === "activated") {
+        if (!["OWNER", "ADMIN"].includes(membership.role)) {
           return acknowledge({
             success: false,
             message:
