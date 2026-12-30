@@ -114,7 +114,7 @@ export function BoardHeader({
         <div className="hidden items-center gap-2 rounded-full border border-border bg-muted/30 px-2.5 py-1.5 sm:flex">
           <div className="flex -space-x-2">
             {roomUsers.slice(0, 4).map((user) => (
-              <div key={user.userId} title={`${user.displayName || "Member"} · ${user.role}`} className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-muted text-[10px] font-semibold text-foreground">
+              <div key={user.userId} title={`${user.displayName || "Member"}${user.userId === currentUserId ? " (You)" : ""} · ${user.role}`} className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-muted text-[10px] font-semibold text-foreground">
                 {user.imageUrl ? <img src={user.imageUrl} alt="" className="h-full w-full object-cover" /> : (user.displayName || "M").trim().charAt(0).toUpperCase()}
               </div>
             ))}
