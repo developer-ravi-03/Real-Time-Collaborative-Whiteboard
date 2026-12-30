@@ -3,6 +3,7 @@ import env from "../../config/env.js";
 
 import ApiResponse from "../../utils/ApiResponse.js";
 import UserService from "../user/user.service.js";
+import AuthService from "./auth.service.js";
 
 export const requireAuth = async (req, res, next) => {
   try {
@@ -43,7 +44,7 @@ export const requireAuth = async (req, res, next) => {
       return res.status(401).json(new ApiResponse(401, "Unauthorized.", null));
     }
 
-    const user = await UserService.getUserByClerkId(auth.userId);
+    const user = await AuthService.getOrSyncAuthenticatedUser(auth.userId);
 
     if (!user) {
       return res
