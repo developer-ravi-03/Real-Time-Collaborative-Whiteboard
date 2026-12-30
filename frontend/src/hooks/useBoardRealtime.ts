@@ -42,6 +42,8 @@ type RoomLeaveResponse = {
 export type CanvasRealtimeUpdate = {
   pageId: string;
   canvasData: Record<string, unknown>;
+  sequence?: number;
+  senderSocketId?: string;
   userId?: string;
 };
 
@@ -240,6 +242,8 @@ export function useBoardRealtime(roomId: string | null) {
    */
 
   const joinedRoomIdRef = useRef<string | null>(null);
+  const canvasSequenceRef = useRef(0);
+  const receivedCanvasSequencesRef = useRef<Record<string, number>>({});
 
   /*
    * ========================================================
@@ -393,6 +397,7 @@ export function useBoardRealtime(roomId: string | null) {
         {
           pageId,
           canvasData,
+          sequence: ++canvasSequenceRef.current,
         },
         (response: CanvasUpdateResponse) => {
           if (!response?.success) {
@@ -825,10 +830,14 @@ export function useBoardRealtime(roomId: string | null) {
        * ----------------------------------------------
        */
 
-      setRemoteCanvasState({
-        roomId,
-        update,
-      });
+      const sequenceKey = `${update.senderSocketId ?? update.userId ?? "remote"}:${update.pageId}`;
+      const sequence = Number.isSafeInteger(update.sequence) ? update.sequence! : 0;
+      const previousSequence = receivedCanvasSequencesRef.current[sequenceKey] ?? 0;
+
+      if (sequence > 0 && sequence <= previousSequence) return;
+      if (sequence > 0) receivedCanvasSequencesRef.current[sequenceKey] = sequence;
+
+      setRemoteCanvasState({ roomId, update });
 
       console.info("[Realtime] Received canvas update:", {
         pageId: update.pageId,
