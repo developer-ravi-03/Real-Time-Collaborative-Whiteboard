@@ -86,7 +86,7 @@ export const getBoardInitialization = asyncHandler(async (req, res) => {
       new ApiResponse(
         200,
         "Board initialized successfully.",
-        boardInitializationPresenter(board),
+        boardInitializationPresenter(board, req.user.id),
       ),
     );
 });
