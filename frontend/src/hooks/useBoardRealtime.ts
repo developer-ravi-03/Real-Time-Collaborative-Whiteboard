@@ -6,6 +6,7 @@ import { useAuth } from "@clerk/nextjs";
 
 import { socket } from "@/lib/socket";
 import { useSocketConnection } from "@/hooks/useSocketConnection";
+import type { RoomRole } from "@/types/room";
 
 /*
  * ==========================================================
@@ -24,6 +25,7 @@ export type RoomUser = {
   userId: string;
   displayName: string | null;
   imageUrl: string | null;
+  role: RoomRole;
 };
 
 type PresenceUpdateResponse = RoomUser[];
