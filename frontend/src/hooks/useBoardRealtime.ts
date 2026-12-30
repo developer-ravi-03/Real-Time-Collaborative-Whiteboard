@@ -1309,6 +1309,19 @@ export function useBoardRealtime(roomId: string | null) {
     });
   }, [roomId]);
 
+  const releasePresenter = useCallback((): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if (!socket.connected || !roomId || joinedRoomIdRef.current !== roomId) {
+        resolve(false);
+        return;
+      }
+
+      socket.emit("presenter:release", (response: { success: boolean }) => {
+        resolve(Boolean(response?.success));
+      });
+    });
+  }, [roomId]);
+
   return {
     /*
      * Connection
@@ -1326,6 +1339,7 @@ export function useBoardRealtime(roomId: string | null) {
     roomUsers,
     presenterState: activePresenter,
     claimPresenter,
+    releasePresenter,
 
     /*
      * Canvas realtime
