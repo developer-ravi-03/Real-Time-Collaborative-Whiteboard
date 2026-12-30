@@ -166,6 +166,9 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
     remoteBoardChange,
 
+    remotePageChange,
+    sendPageChange,
+
     remoteMemberRemoved,
   } = useBoardRealtime(board?.roomId ?? null);
 
@@ -300,6 +303,65 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
   /*
    * ========================================================
+   * PAGE CRUD REALTIME
+   * ========================================================
+   *
+   * REST remains the source of truth. Remote page events refresh
+   * the sidebar and recover the active page if it was deleted.
+   */
+
+  useEffect(() => {
+    if (!remotePageChange || remotePageChange.boardId !== boardId) {
+      return;
+    }
+
+    const refreshTimer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const freshPages = await refreshPages();
+
+          if (
+            remotePageChange.action === "deleted" &&
+            selectedPageId === remotePageChange.pageId
+          ) {
+            const nextPage = freshPages[0];
+
+            if (!nextPage) {
+              setSelectedPageId(null);
+              setCurrentPage(null);
+              return;
+            }
+
+            const response = await apiRequest<ApiResponse<CurrentPage>>(
+              getToken,
+              `/pages/${nextPage.id}`,
+            );
+
+            setSelectedPageId(nextPage.id);
+            setCurrentPage(response.data);
+          }
+        } catch (error) {
+          console.error("[Realtime] Failed to refresh pages:", error);
+          setPageError(
+            error instanceof Error
+              ? error.message
+              : "Failed to synchronize page changes.",
+          );
+        }
+      })();
+    }, 0);
+
+    return () => window.clearTimeout(refreshTimer);
+  }, [
+    boardId,
+    getToken,
+    refreshPages,
+    remotePageChange,
+    selectedPageId,
+  ]);
+
+  /*
+   * ========================================================
    * MEMBER ROLE REALTIME
    * ========================================================
    *
@@ -364,7 +426,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    * ========================================================
    */
 
-  const refreshPages = async () => {
+  const refreshPages = useCallback(async () => {
     const response = await apiRequest<ApiResponse<BoardPage[]>>(
       getToken,
       `/boards/${boardId}/pages`,
@@ -373,7 +435,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     setPages(response.data);
 
     return response.data;
-  };
+  }, [boardId, getToken]);
 
   /*
    * ========================================================
@@ -464,6 +526,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
       setCurrentPage(pageResponse.data);
 
       setSelectedPageId(newPage.id);
+
+      sendPageChange(board.id, newPage.id, "created");
 
       /*
        * ----------------------------------------------------
@@ -596,6 +660,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
         },
       );
 
+      if (board) {
+        sendPageChange(board.id, selectedPageId, "updated");
+      }
+
       /*
        * ----------------------------------------------------
        * Update current page
@@ -684,6 +752,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
       await apiRequest(getToken, `/pages/${deletedPageId}`, {
         method: "DELETE",
       });
+
+      if (board) {
+        sendPageChange(board.id, deletedPageId, "deleted");
+      }
 
       /*
        * ----------------------------------------------------
