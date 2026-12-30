@@ -2,6 +2,7 @@ import { verifyToken } from "@clerk/backend";
 
 import env from "../../config/env.js";
 import UserService from "../../modules/user/user.service.js";
+import AuthService from "../../modules/auth/auth.service.js";
 
 export default async function socketAuth(socket, next) {
   try {
@@ -55,7 +56,7 @@ export default async function socketAuth(socket, next) {
       return next(new Error("Invalid authentication token."));
     }
 
-    const user = await UserService.getUserByClerkId(clerkId);
+    const user = await AuthService.getOrSyncAuthenticatedUser(clerkId);
 
     if (!user) {
       return next(new Error("User account not found."));
