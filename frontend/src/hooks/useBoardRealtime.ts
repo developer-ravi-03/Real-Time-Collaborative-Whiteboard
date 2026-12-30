@@ -84,6 +84,25 @@ type RemoteBoardState = {
   change: BoardRealtimeChange;
 };
 
+export type PageChangeAction = "created" | "updated" | "deleted";
+
+export type PageRealtimeChange = {
+  boardId: string;
+  pageId: string;
+  action: PageChangeAction;
+  userId?: string;
+};
+
+type PageChangeResponse = {
+  success: boolean;
+  message?: string;
+};
+
+type RemotePageState = {
+  roomId: string;
+  change: PageRealtimeChange;
+};
+
 //member type
 export type MemberRoleChange = {
   memberId: string;
@@ -187,6 +206,9 @@ export function useBoardRealtime(roomId: string | null) {
   const [remoteBoardState, setRemoteBoardState] =
     useState<RemoteBoardState | null>(null);
 
+  const [remotePageState, setRemotePageState] =
+    useState<RemotePageState | null>(null);
+
   const [remoteMemberRoleState, setRemoteMemberRoleState] =
     useState<RemoteMemberRoleState | null>(null);
 
@@ -245,6 +267,9 @@ export function useBoardRealtime(roomId: string | null) {
 
   const remoteBoardChange =
     remoteBoardState?.roomId === roomId ? remoteBoardState.change : null;
+
+  const remotePageChange =
+    remotePageState?.roomId === roomId ? remotePageState.change : null;
 
   const remoteMemberRoleChange =
     remoteMemberRoleState?.roomId === roomId
@@ -412,6 +437,45 @@ export function useBoardRealtime(roomId: string | null) {
           if (!response?.success) {
             console.warn(
               "[Realtime] Board change rejected:",
+              response?.message ?? "Unknown server error.",
+            );
+          }
+        },
+      );
+
+      return true;
+    },
+    [roomId],
+  );
+
+  const sendPageChange = useCallback(
+    (
+      boardId: string,
+      pageId: string,
+      action: PageChangeAction,
+    ): boolean => {
+      if (!boardId || !pageId) {
+        console.warn("[Realtime] Cannot send page change without boardId/pageId.");
+        return false;
+      }
+
+      if (!socket.connected) {
+        console.warn("[Realtime] Cannot send page change: socket disconnected.");
+        return false;
+      }
+
+      if (!roomId || joinedRoomIdRef.current !== roomId) {
+        console.warn("[Realtime] Cannot send page change: room not joined.");
+        return false;
+      }
+
+      socket.emit(
+        "page:crud-change",
+        { boardId, pageId, action },
+        (response: PageChangeResponse) => {
+          if (!response?.success) {
+            console.warn(
+              "[Realtime] Page change rejected:",
               response?.message ?? "Unknown server error.",
             );
           }
@@ -805,6 +869,28 @@ export function useBoardRealtime(roomId: string | null) {
       });
     };
 
+    const handlePageCrudChanged = (change: PageRealtimeChange) => {
+      if (cancelled || !change) return;
+
+      if (
+        typeof change.boardId !== "string" ||
+        typeof change.pageId !== "string" ||
+        !["created", "updated", "deleted"].includes(change.action)
+      ) {
+        console.warn("[Realtime] Ignoring invalid page CRUD event.");
+        return;
+      }
+
+      setRemotePageState({ roomId, change });
+
+      console.info("[Realtime] Page changed:", {
+        boardId: change.boardId,
+        pageId: change.pageId,
+        action: change.action,
+        userId: change.userId ?? "another user",
+      });
+    };
+
     const handlePresenceUpdate = (users: RoomUser[]) => {
       if (cancelled) {
         return;
@@ -1020,6 +1106,8 @@ export function useBoardRealtime(roomId: string | null) {
 
     socket.on("board:changed", handleBoardChanged);
 
+    socket.on("page:crud-changed", handlePageCrudChanged);
+
     socket.on("presence:update", handlePresenceUpdate);
 
     socket.on("member:role-changed", handleMemberRoleChanged);
@@ -1069,6 +1157,8 @@ export function useBoardRealtime(roomId: string | null) {
       socket.off("canvas:updated", handleCanvasUpdated);
 
       socket.off("board:changed", handleBoardChanged);
+
+      socket.off("page:crud-changed", handlePageCrudChanged);
 
       socket.off("presence:update", handlePresenceUpdate);
 
@@ -1188,6 +1278,8 @@ export function useBoardRealtime(roomId: string | null) {
 
     remoteBoardChange,
 
+    remotePageChange,
+
     remoteMemberRoleChange,
 
     remoteMemberRemoved,
@@ -1201,6 +1293,7 @@ export function useBoardRealtime(roomId: string | null) {
 
     sendCanvasUpdate,
     sendBoardChange,
+    sendPageChange,
     sendMemberRemove,
     sendMemberRoleChange,
   };
