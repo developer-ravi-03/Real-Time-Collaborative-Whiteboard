@@ -2,18 +2,25 @@ export const SOCKET_EVENTS = {
   /* ---------------- Room ---------------- */
 
   ROOM_JOIN: "room:join",
+
   ROOM_LEAVE: "room:leave",
+
+  ROOM_DELETED: "room:deleted",
 
   /* ---------------- Presence ---------------- */
 
   PRESENCE_GET: "presence:get",
+
   PRESENCE_UPDATE: "presence:update",
 
   /* ---------------- Canvas ---------------- */
 
   CANVAS_INIT: "canvas:init",
+
   CANVAS_UPDATE: "canvas:update",
+
   CANVAS_UPDATED: "canvas:updated",
+
   CANVAS_SAVE: "canvas:save",
 
   /* ---------------- Pages ---------------- */
@@ -24,11 +31,25 @@ export const SOCKET_EVENTS = {
 
   BOARD_CHANGE: "board:change",
 
+  BOARD_CHANGED: "board:changed",
+
+  /* ---------------- Members ---------------- */
+
+  MEMBER_ROLE_CHANGE: "member:role-change",
+
+  MEMBER_ROLE_CHANGED: "member:role-changed",
+
+  MEMBER_REMOVE: "member:remove",
+
+  MEMBER_REMOVED: "member:removed",
+
   /* ---------------- Sessions ---------------- */
 
   SESSION_CLOSE: "session:close",
+
   SESSION_CLOSED: "session:closed",
 
   SESSION_REOPEN: "session:reopen",
+
   SESSION_REOPENED: "session:reopened",
 };

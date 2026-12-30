@@ -17,7 +17,7 @@ class PageService {
   /*                               Create Page                                  */
   /* -------------------------------------------------------------------------- */
 
-  async createPage(boardId) {
+  async createPage(boardId, pageData) {
     const board = await db.board.findUnique({
       where: {
         id: boardId,
@@ -50,7 +50,7 @@ class PageService {
 
         pageNumber: nextPageNumber,
 
-        title: null,
+        title: pageData.title.trim(),
 
         canvasData: this.getDefaultCanvasData(),
 
@@ -98,11 +98,17 @@ class PageService {
   }
 
   /* -------------------------------------------------------------------------- */
-  /*                           Get First Page                                   */
+  /*                     Find First Page - Nullable                             */
   /* -------------------------------------------------------------------------- */
 
-  async getFirstPage(boardId) {
-    const page = await db.boardPage.findFirst({
+  /*
+   * Used when a page is optional.
+   *
+   * Returns null when the board does not have a page.
+   */
+
+  async findFirstPage(boardId) {
+    return await db.boardPage.findFirst({
       where: {
         boardId,
       },
@@ -111,6 +117,20 @@ class PageService {
         pageNumber: "asc",
       },
     });
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                           Get First Page                                   */
+  /* -------------------------------------------------------------------------- */
+
+  /*
+   * Use this method when a page is REQUIRED.
+   *
+   * Existing behavior remains unchanged.
+   */
+
+  async getFirstPage(boardId) {
+    const page = await this.findFirstPage(boardId);
 
     if (!page) {
       throw new ApiError(404, "No page found.");
@@ -192,23 +212,25 @@ class PageService {
       throw new ApiError(404, "Page not found.");
     }
 
-    const totalPages = await db.boardPage.count({
-      where: {
-        boardId: page.boardId,
-      },
-    });
-
-    if (totalPages <= 1) {
-      throw new ApiError(400, "Cannot delete the last page of a board.");
-    }
-
     return await db.$transaction(async (tx) => {
+      const totalPages = await tx.boardPage.count({
+        where: {
+          boardId: page.boardId,
+        },
+      });
+
+      // A board must always have at least one page.
+      if (totalPages <= 1) {
+        throw new ApiError(400, "Cannot delete the last page of a board.");
+      }
+
       await tx.boardPage.delete({
         where: {
           id: pageId,
         },
       });
 
+      // Re-number remaining pages sequentially.
       const remainingPages = await tx.boardPage.findMany({
         where: {
           boardId: page.boardId,
@@ -230,6 +252,7 @@ class PageService {
           },
         });
       }
+
       return page;
     });
   }

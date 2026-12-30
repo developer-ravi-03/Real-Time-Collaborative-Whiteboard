@@ -214,13 +214,16 @@ class RoomService {
 
         memberships: {
           select: {
+            id: true,
             role: true,
             userId: true,
+            joinedAt: true,
 
             user: {
               select: {
                 id: true,
                 displayName: true,
+                username: true,
                 imageUrl: true,
               },
             },
@@ -296,41 +299,30 @@ class RoomService {
       updateData.thumbnail = roomData.thumbnail;
     }
 
-    return await db.room.update({
+    // Update room
+    await db.room.update({
       where: {
         id: roomId,
       },
-
       data: updateData,
+    });
 
-      include: {
-        owner: {
-          select: {
-            id: true,
-            displayName: true,
-            imageUrl: true,
-          },
-        },
+    // Return complete RoomDetails structure
+    return await this.getRoomDetails(roomId);
+  }
 
-        memberships: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                displayName: true,
-                imageUrl: true,
-              },
-            },
-          },
-        },
+  async getRoomMemberUserIds(roomId) {
+    const memberships = await db.roomMember.findMany({
+      where: {
+        roomId,
+      },
 
-        _count: {
-          select: {
-            memberships: true,
-          },
-        },
+      select: {
+        userId: true,
       },
     });
+
+    return memberships.map((membership) => membership.userId);
   }
 
   /**
