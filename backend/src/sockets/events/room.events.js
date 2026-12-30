@@ -75,9 +75,18 @@ export default function registerRoomEvents(io, socket) {
 
         removeUser(previousRoomId, socket.id);
 
+        const previousUsers = getUsers(previousRoomId);
         io.to(previousRoomId).emit(
           SOCKET_EVENTS.PRESENCE_UPDATE,
-          getUsers(previousRoomId),
+          previousUsers,
+        );
+        const previousPresenter = await RoomService.getPresenterState(
+          previousRoomId,
+          previousUsers,
+        );
+        io.to(previousRoomId).emit(
+          SOCKET_EVENTS.PRESENTER_UPDATE,
+          previousPresenter,
         );
 
         socket.currentRoomId = null;
