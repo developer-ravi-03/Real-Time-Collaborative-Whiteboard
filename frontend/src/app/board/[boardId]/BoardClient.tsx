@@ -28,6 +28,7 @@ import { DeletePageDialog } from "@/components/board/DeletePageDialog";
 import { CanvasWorkspace } from "@/components/canvas/CanvasWorkspace";
 
 import { useBoardRealtime } from "@/hooks/useBoardRealtime";
+import type { RoomUser } from "@/hooks/useBoardRealtime";
 
 /*
  * ==========================================================
@@ -52,7 +53,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    * ========================================================
    */
 
-  const { getToken, isLoaded, isSignedIn } = useAuth();
+  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
 
   const router = useRouter();
 
@@ -182,7 +183,12 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     sendPageChange,
 
     remoteMemberRemoved,
+    roomUsers,
   } = useBoardRealtime(board?.roomId ?? null);
+
+  const presenterOnline = roomUsers.some(
+    (user) => user.role === "OWNER" || user.role === "ADMIN",
+  );
 
   /*
    * ========================================================
@@ -264,6 +270,17 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     selectedPageId,
     yourRole,
   ]);
+
+  useEffect(() => {
+    if (!selectedPageId) return;
+    window.localStorage.setItem(`syncboard:${boardId}:selected-page`, selectedPageId);
+  }, [boardId, selectedPageId]);
+
+  useEffect(() => {
+    if (realtimeStatus !== "joined" || !selectedPageId || !board) return;
+    if (yourRole !== "OWNER" && yourRole !== "ADMIN") return;
+    sendPageChange(boardId, selectedPageId, "activated");
+  }, [board, boardId, realtimeStatus, selectedPageId, sendPageChange, yourRole]);
 
 
   /*
@@ -585,6 +602,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    */
 
   const handleSelectPage = async (pageId: string) => {
+    if (yourRole === "VIEWER" && presenterOnline) return;
+
     /*
      * Already selected.
      */
@@ -918,7 +937,26 @@ export default function BoardClient({ boardId }: BoardClientProps) {
          * ------------------------------------------------
          */
 
-        applyBoardInitialization(response.data);
+        const initialized = response.data;
+        applyBoardInitialization(initialized);
+
+        const savedPageId = window.localStorage.getItem(
+          `syncboard:${boardId}:selected-page`,
+        );
+        if (savedPageId && initialized.pages.some((page) => page.id === savedPageId)) {
+          try {
+            const savedPageResponse = await apiRequest<ApiResponse<CurrentPage>>(
+              getToken,
+              `/pages/${savedPageId}`,
+            );
+            if (!cancelled) {
+              setSelectedPageId(savedPageId);
+              setCurrentPage(savedPageResponse.data);
+            }
+          } catch (restoreError) {
+            console.warn("[Board] Could not restore selected page:", restoreError);
+          }
+        }
       } catch (error) {
         if (cancelled) {
           return;
@@ -1148,7 +1186,13 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           BOARD HEADER
           ================================================== */}
 
-      <BoardHeader board={board} realtimeStatus={realtimeStatus} />
+      <BoardHeader
+        board={board}
+        realtimeStatus={realtimeStatus}
+        roomUsers={roomUsers}
+        currentUserId={userId ?? null}
+        presenterOnline={presenterOnline}
+      />
 
       {/*
        * Realtime errors remain accessible
@@ -1184,6 +1228,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           canCreatePage={canCreatePage}
           canEditPage={canEdit}
           canDeletePage={canDeletePage}
+          canNavigatePages={yourRole !== "VIEWER" || !presenterOnline}
+          presenterOnline={presenterOnline}
           onSelectPage={handleSelectPage}
           onCreatePage={() => {
             const nextPageNumber =
