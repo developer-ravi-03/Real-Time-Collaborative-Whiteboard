@@ -94,7 +94,7 @@ export default function registerRoomEvents(io, socket) {
       /*                             Presence                                    */
       /* ---------------------------------------------------------------------- */
 
-      addUser(roomId, socket);
+      addUser(roomId, socket, membership.role);
 
       const users = getUsers(roomId);
 
