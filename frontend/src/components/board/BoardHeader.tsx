@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import type { Board } from "@/types/board";
+import type { RoomUser } from "@/hooks/useBoardRealtime";
 
 type BoardRealtimeStatus =
   | "connecting"
@@ -22,11 +23,17 @@ type BoardRealtimeStatus =
 type BoardHeaderProps = {
   board: Board;
   realtimeStatus?: BoardRealtimeStatus;
+  roomUsers: RoomUser[];
+  currentUserId: string | null;
+  presenterOnline: boolean;
 };
 
 export function BoardHeader({
   board,
   realtimeStatus = "disconnected",
+  roomUsers,
+  currentUserId,
+  presenterOnline,
 }: BoardHeaderProps) {
   const realtime = getRealtimeStatus(realtimeStatus);
 
@@ -104,6 +111,17 @@ export function BoardHeader({
 
       {/* Right */}
       <div className="flex shrink-0 items-center gap-2">
+        <div className="hidden items-center gap-2 rounded-full border border-border bg-muted/30 px-2.5 py-1.5 sm:flex">
+          <div className="flex -space-x-2">
+            {roomUsers.slice(0, 4).map((user) => (
+              <div key={user.userId} title={`${user.displayName || "Member"} · ${user.role}`} className="flex h-7 w-7 items-center justify-center overflow-hidden rounded-full border-2 border-background bg-muted text-[10px] font-semibold text-foreground">
+                {user.imageUrl ? <img src={user.imageUrl} alt="" className="h-full w-full object-cover" /> : (user.displayName || "M").trim().charAt(0).toUpperCase()}
+              </div>
+            ))}
+          </div>
+          <span className="text-xs text-muted-foreground">{roomUsers.length} online</span>
+        </div>
+        {presenterOnline && <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-600 lg:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Presenter online</span>}
         {/* Realtime Status */}
         <div
           title={realtime.description}
