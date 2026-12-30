@@ -204,6 +204,27 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           const freshPages = await refreshPages();
 
           if (
+            remotePageChange.action === "activated" &&
+            (yourRole === "VIEWER" || yourRole === "EDITOR")
+          ) {
+            const activePage = freshPages.find(
+              (page) => page.id === remotePageChange.pageId,
+            );
+
+            if (activePage && selectedPageId !== activePage.id) {
+              const response = await apiRequest<ApiResponse<CurrentPage>>(
+                getToken,
+                `/pages/${activePage.id}`,
+              );
+
+              setSelectedPageId(activePage.id);
+              setCurrentPage(response.data);
+            }
+
+            return;
+          }
+
+          if (
             remotePageChange.action === "deleted" &&
             selectedPageId === remotePageChange.pageId
           ) {
@@ -532,6 +553,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
       sendPageChange(board.id, newPage.id, "created");
 
+      if (yourRole === "OWNER" || yourRole === "ADMIN") {
+        sendPageChange(board.id, newPage.id, "activated");
+      }
+
       /*
        * ----------------------------------------------------
        * Close modal
@@ -592,6 +617,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
       setSelectedPageId(pageId);
 
       setCurrentPage(response.data);
+
+      if (yourRole === "OWNER" || yourRole === "ADMIN") {
+        sendPageChange(boardId, pageId, "activated");
+      }
     } catch (error) {
       setPageError(
         error instanceof Error ? error.message : "Failed to load page.",
@@ -1156,10 +1185,14 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           canDeletePage={canDeletePage}
           onSelectPage={handleSelectPage}
           onCreatePage={() => {
-            setNewPageTitle("");
+            const nextPageNumber =
+              pages.reduce(
+                (maximum, page) => Math.max(maximum, page.pageNumber),
+                0,
+              ) + 1;
 
+            setNewPageTitle(`Page ${nextPageNumber}`);
             setCreatePageError(null);
-
             setShowCreatePage(true);
           }}
           onEditPage={handleOpenEditPage}
