@@ -366,20 +366,34 @@ class RoomService {
   async releasePresenter(roomId, userId) {
     const room = await db.room.findUnique({
       where: { id: roomId },
-      select: { ownerId: true, presenterUserId: true },
+      select: { ownerId: true },
     });
 
-    if (!room || room.presenterUserId !== userId || room.ownerId === userId) {
+    if (!room || room.ownerId === userId) {
       return null;
     }
 
-    return await db.room.update({
-      where: { id: roomId },
+    // Atomic compare-and-set: don't overwrite a takeover that happened
+    // after this admin's initial request.
+    const released = await db.room.updateMany({
+      where: {
+        id: roomId,
+        ownerId: room.ownerId,
+        presenterUserId: userId,
+      },
       data: {
         presenterUserId: room.ownerId,
         presenterBoardId: null,
         presenterPageId: null,
       },
+    });
+
+    if (released.count !== 1) {
+      return null;
+    }
+
+    return await db.room.findUnique({
+      where: { id: roomId },
       select: {
         presenterUserId: true,
         presenterBoardId: true,
