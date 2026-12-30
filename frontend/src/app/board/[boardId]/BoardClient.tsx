@@ -53,7 +53,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    * ========================================================
    */
 
-  const { getToken, isLoaded, isSignedIn, userId } = useAuth();
+  const { getToken, isLoaded, isSignedIn } = useAuth();
 
   const router = useRouter();
 
@@ -281,6 +281,23 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     if (!selectedPageId) return;
     window.localStorage.setItem(`syncboard:${boardId}:selected-page`, selectedPageId);
   }, [boardId, selectedPageId]);
+
+  // Viewers follow the presenter's board as well as the active page.
+  // The route transition keeps the viewer on the same room presentation.
+  useEffect(() => {
+    const presenterBoardId = presenterState?.presenterBoardId;
+
+    if (
+      yourRole !== "VIEWER" ||
+      !presenterOnline ||
+      !presenterBoardId ||
+      presenterBoardId === boardId
+    ) {
+      return;
+    }
+
+    router.replace(`/board/${presenterBoardId}`);
+  }, [boardId, presenterOnline, presenterState?.presenterBoardId, router, yourRole]);
 
   useEffect(() => {
     if (
