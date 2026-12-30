@@ -184,10 +184,13 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
     remoteMemberRemoved,
     roomUsers,
+    presenterState,
+    claimPresenter,
   } = useBoardRealtime(board?.roomId ?? null);
 
-  const presenterOnline = roomUsers.some(
-    (user) => user.role === "OWNER" || user.role === "ADMIN",
+  const presenterOnline = presenterState?.presenterOnline ?? false;
+  const isPresenter = Boolean(
+    presenterOnline && presenterState?.presenterUserId === userId,
   );
 
   /*
@@ -277,10 +280,34 @@ export default function BoardClient({ boardId }: BoardClientProps) {
   }, [boardId, selectedPageId]);
 
   useEffect(() => {
-    if (realtimeStatus !== "joined" || !selectedPageId || !board) return;
-    if (yourRole !== "OWNER" && yourRole !== "ADMIN") return;
+    if (
+      !presenterOnline ||
+      !presenterState?.presenterPageId ||
+      presenterState.presenterBoardId !== boardId ||
+      yourRole !== "VIEWER" ||
+      selectedPageId === presenterState.presenterPageId
+    ) return;
+
+    let cancelled = false;
+    void apiRequest<ApiResponse<CurrentPage>>(
+      getToken,
+      `/pages/${presenterState.presenterPageId}`,
+    ).then((response) => {
+      if (cancelled) return;
+      setSelectedPageId(response.data.id);
+      setCurrentPage(response.data);
+    }).catch((error) => {
+      console.error("[Presenter] Failed to follow active page:", error);
+    });
+
+    return () => { cancelled = true; };
+  }, [boardId, getToken, presenterOnline, presenterState, selectedPageId, yourRole]);
+
+  useEffect(() => {
+    if (realtimeStatus !== "joined" || !selectedPageId || !board || !isPresenter) return;
+    if (presenterState?.presenterBoardId === boardId && presenterState.presenterPageId === selectedPageId) return;
     sendPageChange(boardId, selectedPageId, "activated");
-  }, [board, boardId, realtimeStatus, roomUsers, selectedPageId, sendPageChange, yourRole]);
+  }, [board, boardId, isPresenter, presenterState, realtimeStatus, selectedPageId, sendPageChange]);
 
 
   /*
@@ -638,7 +665,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
       setCurrentPage(response.data);
 
-      if (yourRole === "OWNER" || yourRole === "ADMIN") {
+      if (isPresenter) {
         sendPageChange(boardId, pageId, "activated");
       }
     } catch (error) {
@@ -1192,6 +1219,14 @@ export default function BoardClient({ boardId }: BoardClientProps) {
         roomUsers={roomUsers}
         currentUserId={userId ?? null}
         presenterOnline={presenterOnline}
+        isPresenter={isPresenter}
+        canTakePresenterControl={yourRole === "OWNER" || yourRole === "ADMIN"}
+        onTakePresenterControl={async () => {
+          const claimed = await claimPresenter();
+          if (!claimed) {
+            setPageError("Could not take presentation control. Please try again.");
+          }
+        }}
       />
 
       {/*
