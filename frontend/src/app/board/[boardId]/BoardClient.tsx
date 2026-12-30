@@ -71,6 +71,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
   const [yourRole, setYourRole] = useState<RoomRole | null>(null);
 
+  const [currentUserDbId, setCurrentUserDbId] = useState<string | null>(null);
+
   /*
    * ========================================================
    * PAGE SELECTION
@@ -186,11 +188,12 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     roomUsers,
     presenterState,
     claimPresenter,
+    releasePresenter,
   } = useBoardRealtime(board?.roomId ?? null);
 
   const presenterOnline = presenterState?.presenterOnline ?? false;
   const isPresenter = Boolean(
-    presenterOnline && presenterState?.presenterUserId === userId,
+    presenterOnline && currentUserDbId && presenterState?.presenterUserId === currentUserDbId,
   );
 
   /*
@@ -324,6 +327,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    */
 
   const applyBoardInitialization = useCallback((data: BoardInitialization) => {
+    setCurrentUserDbId(data.currentUserId);
+
     setBoard(data.board);
 
     setPages(data.pages);
@@ -1217,18 +1222,25 @@ export default function BoardClient({ boardId }: BoardClientProps) {
         board={board}
         realtimeStatus={realtimeStatus}
         roomUsers={roomUsers}
-        currentUserId={userId ?? null}
+        currentUserId={currentUserDbId}
         presenterOnline={presenterOnline}
         presenterName={
           roomUsers.find((user) => user.userId === presenterState?.presenterUserId)
             ?.displayName ?? null
         }
         isPresenter={isPresenter}
+        isOwner={yourRole === "OWNER"}
         canTakePresenterControl={yourRole === "OWNER" || yourRole === "ADMIN"}
         onTakePresenterControl={async () => {
           const claimed = await claimPresenter();
           if (!claimed) {
             setPageError("Could not take presentation control. Please try again.");
+          }
+        }}
+        onReleasePresenterControl={async () => {
+          const released = await releasePresenter();
+          if (!released) {
+            setPageError("Could not return presentation control to the owner. Please try again.");
           }
         }}
       />
