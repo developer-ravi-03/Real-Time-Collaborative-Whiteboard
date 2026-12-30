@@ -14,6 +14,7 @@ export const SOCKET_EVENTS = {
   PRESENCE_UPDATE: "presence:update",
 
   PRESENTER_CLAIM: "presenter:claim",
+  PRESENTER_RELEASE: "presenter:release",
 
   PRESENTER_UPDATE: "presenter:update",
 
