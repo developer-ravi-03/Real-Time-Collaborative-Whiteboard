@@ -84,7 +84,11 @@ type RemoteBoardState = {
   change: BoardRealtimeChange;
 };
 
-export type PageChangeAction = "created" | "updated" | "deleted";
+export type PageChangeAction =
+  | "created"
+  | "updated"
+  | "deleted"
+  | "activated";
 
 export type PageRealtimeChange = {
   boardId: string;
@@ -875,7 +879,7 @@ export function useBoardRealtime(roomId: string | null) {
       if (
         typeof change.boardId !== "string" ||
         typeof change.pageId !== "string" ||
-        !["created", "updated", "deleted"].includes(change.action)
+        !["created", "updated", "deleted", "activated"].includes(change.action)
       ) {
         console.warn("[Realtime] Ignoring invalid page CRUD event.");
         return;
