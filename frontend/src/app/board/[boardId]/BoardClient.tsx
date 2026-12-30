@@ -280,7 +280,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     if (realtimeStatus !== "joined" || !selectedPageId || !board) return;
     if (yourRole !== "OWNER" && yourRole !== "ADMIN") return;
     sendPageChange(boardId, selectedPageId, "activated");
-  }, [board, boardId, realtimeStatus, selectedPageId, sendPageChange, yourRole]);
+  }, [board, boardId, realtimeStatus, roomUsers, selectedPageId, sendPageChange, yourRole]);
 
 
   /*
