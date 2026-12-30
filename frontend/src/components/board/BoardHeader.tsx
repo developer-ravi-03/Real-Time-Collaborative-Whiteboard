@@ -33,7 +33,9 @@ type BoardHeaderProps = {
   presenterName: string | null;
   isPresenter: boolean;
   canTakePresenterControl: boolean;
+  isOwner: boolean;
   onTakePresenterControl: () => void;
+  onReleasePresenterControl: () => void;
 };
 
 export function BoardHeader({
@@ -45,7 +47,9 @@ export function BoardHeader({
   presenterName,
   isPresenter,
   canTakePresenterControl,
+  isOwner,
   onTakePresenterControl,
+  onReleasePresenterControl,
 }: BoardHeaderProps) {
   const realtime = getRealtimeStatus(realtimeStatus);
   const [showTakeoverDialog, setShowTakeoverDialog] = useState(false);
@@ -140,18 +144,40 @@ export function BoardHeader({
             className="inline-flex max-w-[230px] items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-600"
           >
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-            <span className="truncate">{isPresenter ? "You are presenting" : `Following: ${presenterName || "Presenter"}`}</span>
+            <span className="truncate">{isPresenter ? "You are presenting" : `Following ${presenterName || "Presenter"}`}</span>
           </span>
         )}
         {canTakePresenterControl && (
           <button
             type="button"
-            disabled={isPresenter}
-            onClick={() => setShowTakeoverDialog(true)}
-            className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${isPresenter ? "cursor-not-allowed border-emerald-500/30 bg-emerald-500/10 text-emerald-600 opacity-100" : "border-border hover:bg-muted"}`}
-            title={isPresenter ? "You already have presentation control" : presenterOnline ? `Take control from ${presenterName || "the current presenter"}` : "Become the presenter"}
+            disabled={isOwner && isPresenter}
+            onClick={() => {
+              if (!isOwner && isPresenter) {
+                onReleasePresenterControl();
+                return;
+              }
+              setShowTakeoverDialog(true);
+            }}
+            className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${
+              isOwner && isPresenter
+                ? "cursor-not-allowed border-emerald-500/30 bg-emerald-500/10 text-emerald-600 opacity-100"
+                : "border-border hover:bg-muted"
+            }`}
+            title={
+              isOwner && isPresenter
+                ? "You already have presentation control"
+                : !isOwner && isPresenter
+                  ? "Return presentation control to the room owner"
+                  : presenterOnline
+                    ? `Take control from ${presenterName || "the current presenter"}`
+                    : "Become the presenter"
+            }
           >
-            {isPresenter ? "Take control · Active" : "Take control"}
+            {isOwner && isPresenter
+              ? "Take control · Active"
+              : !isOwner && isPresenter
+                ? "Remove control"
+                : "Take control"}
           </button>
         )}
 
