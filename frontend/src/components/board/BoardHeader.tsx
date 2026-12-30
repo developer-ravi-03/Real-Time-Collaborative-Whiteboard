@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -8,6 +9,9 @@ import {
   Loader2,
   MoreHorizontal,
   WifiOff,
+  X,
+  Crown,
+  ArrowRightLeft,
 } from "lucide-react";
 
 import type { Board } from "@/types/board";
@@ -44,6 +48,7 @@ export function BoardHeader({
   onTakePresenterControl,
 }: BoardHeaderProps) {
   const realtime = getRealtimeStatus(realtimeStatus);
+  const [showTakeoverDialog, setShowTakeoverDialog] = useState(false);
 
   return (
     <header
@@ -138,15 +143,98 @@ export function BoardHeader({
             <span className="truncate">{isPresenter ? "You are presenting" : `Following: ${presenterName || "Presenter"}`}</span>
           </span>
         )}
-        {canTakePresenterControl && !isPresenter && (
+        {canTakePresenterControl && (
           <button
             type="button"
-            onClick={onTakePresenterControl}
-            className="rounded-lg border border-border px-3 py-2 text-xs font-medium transition hover:bg-muted"
-            title={presenterOnline ? `Request to take control from ${presenterName || "the current presenter"}` : "Become the presenter"}
+            disabled={isPresenter}
+            onClick={() => setShowTakeoverDialog(true)}
+            className={`rounded-lg border px-3 py-2 text-xs font-medium transition ${isPresenter ? "cursor-not-allowed border-emerald-500/30 bg-emerald-500/10 text-emerald-600 opacity-100" : "border-border hover:bg-muted"}`}
+            title={isPresenter ? "You already have presentation control" : presenterOnline ? `Take control from ${presenterName || "the current presenter"}` : "Become the presenter"}
           >
-            Take control
+            {isPresenter ? "Take control · Active" : "Take control"}
           </button>
+        )}
+
+        {showTakeoverDialog && canTakePresenterControl && !isPresenter && (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setShowTakeoverDialog(false);
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="presenter-takeover-title"
+              className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-background shadow-2xl"
+            >
+              <div className="flex items-start justify-between border-b border-border px-5 py-4">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Crown className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 id="presenter-takeover-title" className="text-base font-semibold">
+                      Take presentation control?
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Change who guides the room
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close dialog"
+                  onClick={() => setShowTakeoverDialog(false)}
+                  className="rounded-lg p-2 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 px-5 py-5">
+                <div className="rounded-xl border border-border bg-muted/40 p-4">
+                  <div className="flex items-center gap-3">
+                    <ArrowRightLeft className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {presenterOnline
+                          ? `Take control from ${presenterName || "the current presenter"}`
+                          : "Become the active presenter"}
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        Everyone in viewer mode will automatically follow the page you present. The current presenter will lose presentation control.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-xs leading-5 text-muted-foreground">
+                  You can switch pages after taking control. Other admins will still be able to request control.
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-border px-5 py-4">
+                <button
+                  type="button"
+                  onClick={() => setShowTakeoverDialog(false)}
+                  className="rounded-lg border border-border px-4 py-2 text-sm font-medium transition hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowTakeoverDialog(false);
+                    onTakePresenterControl();
+                  }}
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
+                >
+                  Confirm takeover
+                </button>
+              </div>
+            </section>
+          </div>
         )}
         {/* Realtime Status */}
         <div
