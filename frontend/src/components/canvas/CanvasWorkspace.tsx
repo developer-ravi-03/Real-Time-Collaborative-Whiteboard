@@ -919,7 +919,9 @@ export function CanvasWorkspace({
 
       {board.type === "SLIDES" && (
         <SlideCanvas
+          pageId={currentPage.id}
           canvasData={currentPage.canvasData}
+          remoteCanvasUpdate={currentRemoteCanvasUpdate}
           canEdit={canEdit}
           activeTool={effectiveActiveTool}
           onHistoryChange={setHistoryState}

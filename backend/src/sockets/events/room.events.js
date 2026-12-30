@@ -31,6 +31,7 @@ export default function registerRoomEvents(io, socket) {
           success: true,
           message: "Already joined this room.",
           users: getUsers(roomId),
+          presenter: await RoomService.getPresenterState(roomId, getUsers(roomId)),
         });
       }
 
@@ -74,9 +75,18 @@ export default function registerRoomEvents(io, socket) {
 
         removeUser(previousRoomId, socket.id);
 
+        const previousUsers = getUsers(previousRoomId);
         io.to(previousRoomId).emit(
           SOCKET_EVENTS.PRESENCE_UPDATE,
-          getUsers(previousRoomId),
+          previousUsers,
+        );
+        const previousPresenter = await RoomService.getPresenterState(
+          previousRoomId,
+          previousUsers,
+        );
+        io.to(previousRoomId).emit(
+          SOCKET_EVENTS.PRESENTER_UPDATE,
+          previousPresenter,
         );
 
         socket.currentRoomId = null;
@@ -94,11 +104,14 @@ export default function registerRoomEvents(io, socket) {
       /*                             Presence                                    */
       /* ---------------------------------------------------------------------- */
 
-      addUser(roomId, socket);
+      addUser(roomId, socket, membership.role);
 
       const users = getUsers(roomId);
 
       io.to(roomId).emit(SOCKET_EVENTS.PRESENCE_UPDATE, users);
+
+      const presenter = await RoomService.getPresenterState(roomId, users);
+      io.to(roomId).emit(SOCKET_EVENTS.PRESENTER_UPDATE, presenter);
 
       /* ---------------------------------------------------------------------- */
       /*                     OPTIONAL BOARD INITIALIZATION                      */
@@ -147,6 +160,7 @@ export default function registerRoomEvents(io, socket) {
         success: true,
         message: "Joined room successfully.",
         users,
+        presenter,
       });
     } catch (error) {
       console.error("[Socket] Failed to join room:", error);
@@ -187,6 +201,8 @@ export default function registerRoomEvents(io, socket) {
       const users = getUsers(roomId);
 
       io.to(roomId).emit(SOCKET_EVENTS.PRESENCE_UPDATE, users);
+      const presenter = await RoomService.getPresenterState(roomId, users);
+      io.to(roomId).emit(SOCKET_EVENTS.PRESENTER_UPDATE, presenter);
 
       return callback({
         success: true,
@@ -206,6 +222,57 @@ export default function registerRoomEvents(io, socket) {
   /* ------------------------------------------------------------------------ */
   /*                            PRESENCE GET                                  */
   /* ------------------------------------------------------------------------ */
+
+  socket.on(SOCKET_EVENTS.PRESENTER_CLAIM, async (callback) => {
+    const acknowledge = typeof callback === "function" ? callback : () => {};
+
+    try {
+      if (!socket.currentRoomId) {
+        return acknowledge({ success: false, message: "Join a room first." });
+      }
+
+      const membership = await RoomService.getMembership(socket.currentRoomId, socket.user.id);
+      if (!membership || !["OWNER", "ADMIN"].includes(membership.role)) {
+        return acknowledge({ success: false, message: "Only owners and admins can become presenter." });
+      }
+
+      await RoomService.claimPresenter(socket.currentRoomId, socket.user.id);
+      const presenter = await RoomService.getPresenterState(socket.currentRoomId, getUsers(socket.currentRoomId));
+      io.to(socket.currentRoomId).emit(SOCKET_EVENTS.PRESENTER_UPDATE, presenter);
+      return acknowledge({ success: true, presenter });
+    } catch (error) {
+      console.error("[Socket] Presenter claim failed:", error);
+      return acknowledge({ success: false, message: "Could not take presentation control." });
+    }
+  });
+
+  socket.on(SOCKET_EVENTS.PRESENTER_RELEASE, async (callback) => {
+    const acknowledge = typeof callback === "function" ? callback : () => {};
+
+    try {
+      const roomId = socket.currentRoomId;
+      if (!roomId) {
+        return acknowledge({ success: false, message: "Join a room first." });
+      }
+
+      const membership = await RoomService.getMembership(roomId, socket.user.id);
+      if (!membership || membership.role !== "ADMIN") {
+        return acknowledge({ success: false, message: "Only an admin presenter can return control to the owner." });
+      }
+
+      const released = await RoomService.releasePresenter(roomId, socket.user.id);
+      if (!released) {
+        return acknowledge({ success: false, message: "You do not currently hold presentation control." });
+      }
+
+      const presenter = await RoomService.getPresenterState(roomId, getUsers(roomId));
+      io.to(roomId).emit(SOCKET_EVENTS.PRESENTER_UPDATE, presenter);
+      return acknowledge({ success: true, presenter });
+    } catch (error) {
+      console.error("[Socket] Presenter release failed:", error);
+      return acknowledge({ success: false, message: "Could not return presentation control to the owner." });
+    }
+  });
 
   socket.on(SOCKET_EVENTS.PRESENCE_GET, (callback) => {
     if (typeof callback !== "function") {

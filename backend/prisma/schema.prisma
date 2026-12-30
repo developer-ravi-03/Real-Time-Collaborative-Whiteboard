@@ -49,6 +49,7 @@ model User {
   ownedRooms    Room[]       @relation("RoomOwner")
   memberships   RoomMember[]
   createdBoards Board[]      @relation("BoardCreator")
+  presentedRooms Room[]      @relation("RoomPresenter")
 
   // Audit
   createdAt DateTime @default(now())
@@ -74,6 +75,12 @@ model Room {
 
   ownerId String
   owner   User   @relation("RoomOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  // Persisted presenter assignment and last presented page.
+  presenterUserId  String?
+  presenter        User?   @relation("RoomPresenter", fields: [presenterUserId], references: [id], onDelete: SetNull)
+  presenterBoardId String?
+  presenterPageId  String?
 
   memberships RoomMember[]
   boards      Board[]

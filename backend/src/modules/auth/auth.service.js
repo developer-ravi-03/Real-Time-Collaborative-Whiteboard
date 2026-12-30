@@ -1,9 +1,51 @@
 import { Webhook } from "svix";
+import { createClerkClient } from "@clerk/backend";
 
 import env from "../../config/env.js";
 import userService from "../user/user.service.js";
 
 class AuthService {
+  async getOrSyncAuthenticatedUser(clerkId) {
+    if (!clerkId) return null;
+
+    const existingUser = await userService.getUserByClerkId(clerkId);
+
+    if (existingUser) return existingUser;
+
+    if (!env.CLERK_SECRET_KEY) {
+      throw new Error("Clerk secret key is not configured.");
+    }
+
+    // Webhooks can be delayed or unavailable during local development.
+    // Recover the database profile from Clerk on the first authenticated request.
+    const clerk = createClerkClient({
+      secretKey: env.CLERK_SECRET_KEY,
+    });
+
+    const clerkUser = await clerk.users.getUser(clerkId);
+    const primaryEmail = clerkUser.emailAddresses?.find(
+      (email) => email.id === clerkUser.primaryEmailAddressId,
+    );
+
+    if (!primaryEmail?.emailAddress) {
+      throw new Error("The Clerk account does not have a primary email address.");
+    }
+
+    return await userService.upsertUser({
+      clerkId: clerkUser.id,
+      email: primaryEmail.emailAddress,
+      username: clerkUser.username ?? null,
+      firstName: clerkUser.firstName ?? null,
+      lastName: clerkUser.lastName ?? null,
+      displayName:
+        `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() ||
+        clerkUser.username ||
+        primaryEmail.emailAddress,
+      imageUrl: clerkUser.imageUrl ?? null,
+      isActive: true,
+    });
+  }
+
   async handleWebhook(req) {
     const payload = req.body;
 

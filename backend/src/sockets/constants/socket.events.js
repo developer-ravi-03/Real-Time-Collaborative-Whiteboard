@@ -13,6 +13,11 @@ export const SOCKET_EVENTS = {
 
   PRESENCE_UPDATE: "presence:update",
 
+  PRESENTER_CLAIM: "presenter:claim",
+  PRESENTER_RELEASE: "presenter:release",
+
+  PRESENTER_UPDATE: "presenter:update",
+
   /* ---------------- Canvas ---------------- */
 
   CANVAS_INIT: "canvas:init",
@@ -26,6 +31,10 @@ export const SOCKET_EVENTS = {
   /* ---------------- Pages ---------------- */
 
   PAGE_CHANGE: "page:change",
+
+  PAGE_CRUD_CHANGE: "page:crud-change",
+
+  PAGE_CRUD_CHANGED: "page:crud-changed",
 
   /* ---------------- Boards ---------------- */
 

@@ -36,6 +36,8 @@ export type CurrentPage = BoardPage & {
 
 
 export type BoardInitialization = {
+  currentUserId: string;
+
   board: Board;
 
   yourRole: RoomRole;

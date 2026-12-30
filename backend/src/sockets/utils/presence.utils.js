@@ -1,6 +1,6 @@
 import roomPresence from "../state/presence.store.js";
 
-export function addUser(roomId, socket) {
+export function addUser(roomId, socket, role) {
   if (!roomPresence.has(roomId)) {
     roomPresence.set(roomId, new Map());
   }
@@ -9,6 +9,7 @@ export function addUser(roomId, socket) {
     userId: socket.user.id,
     displayName: socket.user.displayName,
     imageUrl: socket.user.imageUrl,
+    role,
   });
 }
 

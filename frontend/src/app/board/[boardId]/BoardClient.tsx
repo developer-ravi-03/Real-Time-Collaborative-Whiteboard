@@ -28,6 +28,7 @@ import { DeletePageDialog } from "@/components/board/DeletePageDialog";
 import { CanvasWorkspace } from "@/components/canvas/CanvasWorkspace";
 
 import { useBoardRealtime } from "@/hooks/useBoardRealtime";
+import type { RoomUser } from "@/hooks/useBoardRealtime";
 
 /*
  * ==========================================================
@@ -70,6 +71,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
   const [yourRole, setYourRole] = useState<RoomRole | null>(null);
 
+  const [currentUserDbId, setCurrentUserDbId] = useState<string | null>(null);
+
   /*
    * ========================================================
    * PAGE SELECTION
@@ -95,6 +98,18 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    */
 
   const [pageLoading, setPageLoading] = useState(false);
+
+  const refreshPages = useCallback(async () => {
+    const response = await apiRequest<ApiResponse<BoardPage[]>>(
+      getToken,
+      `/boards/${boardId}/pages`,
+    );
+
+    setPages(response.data);
+
+    return response.data;
+  }, [boardId, getToken]);
+
 
   /*
    * ========================================================
@@ -166,8 +181,154 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
     remoteBoardChange,
 
+    remotePageChange,
+    sendPageChange,
+
     remoteMemberRemoved,
+    roomUsers,
+    presenterState,
+    claimPresenter,
+    releasePresenter,
   } = useBoardRealtime(board?.roomId ?? null);
+
+  const presenterOnline = presenterState?.presenterOnline ?? false;
+  const isPresenter = Boolean(
+    presenterOnline && currentUserDbId && presenterState?.presenterUserId === currentUserDbId,
+  );
+
+  /*
+   * ========================================================
+   * PAGE CRUD REALTIME
+   * ========================================================
+   *
+   * REST remains the source of truth. Remote page events refresh
+   * the sidebar and recover the active page if it was deleted.
+   */
+
+  useEffect(() => {
+    if (!remotePageChange || remotePageChange.boardId !== boardId) {
+      return;
+    }
+
+    const refreshTimer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const freshPages = await refreshPages();
+
+          if (
+            remotePageChange.action === "activated" &&
+            yourRole === "VIEWER"
+          ) {
+            const activePage = freshPages.find(
+              (page) => page.id === remotePageChange.pageId,
+            );
+
+            if (activePage && selectedPageId !== activePage.id) {
+              const response = await apiRequest<ApiResponse<CurrentPage>>(
+                getToken,
+                `/pages/${activePage.id}`,
+              );
+
+              setSelectedPageId(activePage.id);
+              setCurrentPage(response.data);
+            }
+
+            return;
+          }
+
+          if (
+            remotePageChange.action === "deleted" &&
+            selectedPageId === remotePageChange.pageId
+          ) {
+            const nextPage = freshPages[0];
+
+            if (!nextPage) {
+              setSelectedPageId(null);
+              setCurrentPage(null);
+              return;
+            }
+
+            const response = await apiRequest<ApiResponse<CurrentPage>>(
+              getToken,
+              `/pages/${nextPage.id}`,
+            );
+
+            setSelectedPageId(nextPage.id);
+            setCurrentPage(response.data);
+          }
+        } catch (error) {
+          console.error("[Realtime] Failed to refresh pages:", error);
+          setPageError(
+            error instanceof Error
+              ? error.message
+              : "Failed to synchronize page changes.",
+          );
+        }
+      })();
+    }, 0);
+
+    return () => window.clearTimeout(refreshTimer);
+  }, [
+    boardId,
+    getToken,
+    refreshPages,
+    remotePageChange,
+    selectedPageId,
+    yourRole,
+  ]);
+
+  useEffect(() => {
+    if (!selectedPageId) return;
+    window.localStorage.setItem(`syncboard:${boardId}:selected-page`, selectedPageId);
+  }, [boardId, selectedPageId]);
+
+  // Viewers follow the presenter's board as well as the active page.
+  // The route transition keeps the viewer on the same room presentation.
+  useEffect(() => {
+    const presenterBoardId = presenterState?.presenterBoardId;
+
+    if (
+      yourRole !== "VIEWER" ||
+      !presenterOnline ||
+      !presenterBoardId ||
+      presenterBoardId === boardId
+    ) {
+      return;
+    }
+
+    router.replace(`/board/${presenterBoardId}`);
+  }, [boardId, presenterOnline, presenterState?.presenterBoardId, router, yourRole]);
+
+  useEffect(() => {
+    if (
+      !presenterOnline ||
+      !presenterState?.presenterPageId ||
+      presenterState.presenterBoardId !== boardId ||
+      yourRole !== "VIEWER" ||
+      selectedPageId === presenterState.presenterPageId
+    ) return;
+
+    let cancelled = false;
+    void apiRequest<ApiResponse<CurrentPage>>(
+      getToken,
+      `/pages/${presenterState.presenterPageId}`,
+    ).then((response) => {
+      if (cancelled) return;
+      setSelectedPageId(response.data.id);
+      setCurrentPage(response.data);
+    }).catch((error) => {
+      console.error("[Presenter] Failed to follow active page:", error);
+    });
+
+    return () => { cancelled = true; };
+  }, [boardId, getToken, presenterOnline, presenterState, selectedPageId, yourRole]);
+
+  useEffect(() => {
+    if (realtimeStatus !== "joined" || !selectedPageId || !board || !isPresenter) return;
+    if (presenterState?.presenterBoardId === boardId && presenterState.presenterPageId === selectedPageId) return;
+    sendPageChange(boardId, selectedPageId, "activated");
+  }, [board, boardId, isPresenter, presenterState, realtimeStatus, selectedPageId, sendPageChange]);
+
 
   /*
    * ========================================================
@@ -183,6 +344,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    */
 
   const applyBoardInitialization = useCallback((data: BoardInitialization) => {
+    setCurrentUserDbId(data.currentUserId);
+
     setBoard(data.board);
 
     setPages(data.pages);
@@ -364,16 +527,6 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    * ========================================================
    */
 
-  const refreshPages = async () => {
-    const response = await apiRequest<ApiResponse<BoardPage[]>>(
-      getToken,
-      `/boards/${boardId}/pages`,
-    );
-
-    setPages(response.data);
-
-    return response.data;
-  };
 
   /*
    * ========================================================
@@ -465,6 +618,12 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
       setSelectedPageId(newPage.id);
 
+      sendPageChange(board.id, newPage.id, "created");
+
+      if (yourRole === "OWNER" || yourRole === "ADMIN") {
+        sendPageChange(board.id, newPage.id, "activated");
+      }
+
       /*
        * ----------------------------------------------------
        * Close modal
@@ -492,6 +651,8 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    */
 
   const handleSelectPage = async (pageId: string) => {
+    if (yourRole === "VIEWER" && presenterOnline) return;
+
     /*
      * Already selected.
      */
@@ -525,6 +686,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
       setSelectedPageId(pageId);
 
       setCurrentPage(response.data);
+
+      if (isPresenter) {
+        sendPageChange(boardId, pageId, "activated");
+      }
     } catch (error) {
       setPageError(
         error instanceof Error ? error.message : "Failed to load page.",
@@ -595,6 +760,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           }),
         },
       );
+
+      if (board) {
+        sendPageChange(board.id, selectedPageId, "updated");
+      }
 
       /*
        * ----------------------------------------------------
@@ -684,6 +853,10 @@ export default function BoardClient({ boardId }: BoardClientProps) {
       await apiRequest(getToken, `/pages/${deletedPageId}`, {
         method: "DELETE",
       });
+
+      if (board) {
+        sendPageChange(board.id, deletedPageId, "deleted");
+      }
 
       /*
        * ----------------------------------------------------
@@ -813,7 +986,26 @@ export default function BoardClient({ boardId }: BoardClientProps) {
          * ------------------------------------------------
          */
 
-        applyBoardInitialization(response.data);
+        const initialized = response.data;
+        applyBoardInitialization(initialized);
+
+        const savedPageId = window.localStorage.getItem(
+          `syncboard:${boardId}:selected-page`,
+        );
+        if (savedPageId && initialized.pages.some((page) => page.id === savedPageId)) {
+          try {
+            const savedPageResponse = await apiRequest<ApiResponse<CurrentPage>>(
+              getToken,
+              `/pages/${savedPageId}`,
+            );
+            if (!cancelled) {
+              setSelectedPageId(savedPageId);
+              setCurrentPage(savedPageResponse.data);
+            }
+          } catch (restoreError) {
+            console.warn("[Board] Could not restore selected page:", restoreError);
+          }
+        }
       } catch (error) {
         if (cancelled) {
           return;
@@ -1043,7 +1235,32 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           BOARD HEADER
           ================================================== */}
 
-      <BoardHeader board={board} realtimeStatus={realtimeStatus} />
+      <BoardHeader
+        board={board}
+        realtimeStatus={realtimeStatus}
+        roomUsers={roomUsers}
+        currentUserId={currentUserDbId}
+        presenterOnline={presenterOnline}
+        presenterName={
+          roomUsers.find((user) => user.userId === presenterState?.presenterUserId)
+            ?.displayName ?? null
+        }
+        isPresenter={isPresenter}
+        isOwner={yourRole === "OWNER"}
+        canTakePresenterControl={yourRole === "OWNER" || yourRole === "ADMIN"}
+        onTakePresenterControl={async () => {
+          const claimed = await claimPresenter();
+          if (!claimed) {
+            setPageError("Could not take presentation control. Please try again.");
+          }
+        }}
+        onReleasePresenterControl={async () => {
+          const released = await releasePresenter();
+          if (!released) {
+            setPageError("Could not return presentation control to the owner. Please try again.");
+          }
+        }}
+      />
 
       {/*
        * Realtime errors remain accessible
@@ -1079,12 +1296,18 @@ export default function BoardClient({ boardId }: BoardClientProps) {
           canCreatePage={canCreatePage}
           canEditPage={canEdit}
           canDeletePage={canDeletePage}
+          canNavigatePages={yourRole !== "VIEWER" || !presenterOnline}
+          presenterOnline={presenterOnline}
           onSelectPage={handleSelectPage}
           onCreatePage={() => {
-            setNewPageTitle("");
+            const nextPageNumber =
+              pages.reduce(
+                (maximum, page) => Math.max(maximum, page.pageNumber),
+                0,
+              ) + 1;
 
+            setNewPageTitle(`Page ${nextPageNumber}`);
             setCreatePageError(null);
-
             setShowCreatePage(true);
           }}
           onEditPage={handleOpenEditPage}

@@ -84,6 +84,7 @@ class RoomService {
           slug,
           roomCode,
           ownerId: userId,
+          presenterUserId: userId,
         },
       });
 
@@ -264,6 +265,152 @@ class RoomService {
   /**
    * Get membership of a user in a room
    */
+  async getPresenterState(roomId, onlineUsers = []) {
+    const room = await db.room.findUnique({
+      where: { id: roomId },
+      select: {
+        ownerId: true,
+        presenterUserId: true,
+        presenterBoardId: true,
+        presenterPageId: true,
+        memberships: {
+          where: { role: { in: ["OWNER", "ADMIN"] } },
+          orderBy: [{ role: "asc" }, { joinedAt: "asc" }],
+          select: { userId: true, role: true, joinedAt: true },
+        },
+      },
+    });
+
+    if (!room) return null;
+
+    const onlineIds = new Set(onlineUsers.map((user) => user.userId));
+    const eligiblePresenterIds = new Set(
+      room.memberships.map((member) => member.userId),
+    );
+
+    // A user who was demoted/removed must never retain presenter privileges.
+    let presenterUserId = eligiblePresenterIds.has(room.presenterUserId)
+      ? room.presenterUserId
+      : null;
+    let presenterBoardId =
+      presenterUserId === room.presenterUserId ? room.presenterBoardId : null;
+    let presenterPageId =
+      presenterUserId === room.presenterUserId ? room.presenterPageId : null;
+
+    let presenterOnline = Boolean(
+      presenterUserId && onlineIds.has(presenterUserId),
+    );
+
+    // Keep the current presenter while online. If they disconnect, prefer the
+    // owner, then the earliest joined online admin. Only one user is selected.
+    if (!presenterOnline) {
+      const onlineOwner = room.memberships.find(
+        (member) => member.role === "OWNER" && onlineIds.has(member.userId),
+      );
+      const onlineAdmin = room.memberships.find(
+        (member) => member.role === "ADMIN" && onlineIds.has(member.userId),
+      );
+      const nextPresenter = onlineOwner ?? onlineAdmin;
+
+      if (nextPresenter) {
+        presenterUserId = nextPresenter.userId;
+        presenterBoardId = null;
+        presenterPageId = null;
+        presenterOnline = true;
+      }
+    }
+
+    // Persist role invalidation and automatic handover. If nobody eligible is
+    // online, retain a still-eligible offline presenter for reconnect recovery.
+    if (
+      presenterUserId !== room.presenterUserId ||
+      presenterBoardId !== room.presenterBoardId ||
+      presenterPageId !== room.presenterPageId
+    ) {
+      await db.room.update({
+        where: { id: roomId },
+        data: {
+          presenterUserId,
+          presenterBoardId,
+          presenterPageId,
+        },
+      });
+    }
+
+    return {
+      roomId,
+      ownerId: room.ownerId,
+      presenterUserId,
+      presenterBoardId,
+      presenterPageId,
+      presenterOnline,
+    };
+  }
+
+  async claimPresenter(roomId, userId) {
+    return await db.room.update({
+      where: { id: roomId },
+      data: {
+        presenterUserId: userId,
+        presenterBoardId: null,
+        presenterPageId: null,
+      },
+      select: {
+        presenterUserId: true,
+        presenterBoardId: true,
+        presenterPageId: true,
+      },
+    });
+  }
+
+  async releasePresenter(roomId, userId) {
+    const room = await db.room.findUnique({
+      where: { id: roomId },
+      select: { ownerId: true },
+    });
+
+    if (!room || room.ownerId === userId) {
+      return null;
+    }
+
+    // Atomic compare-and-set: don't overwrite a takeover that happened
+    // after this admin's initial request.
+    const released = await db.room.updateMany({
+      where: {
+        id: roomId,
+        ownerId: room.ownerId,
+        presenterUserId: userId,
+      },
+      data: {
+        presenterUserId: room.ownerId,
+        presenterBoardId: null,
+        presenterPageId: null,
+      },
+    });
+
+    if (released.count !== 1) {
+      return null;
+    }
+
+    return await db.room.findUnique({
+      where: { id: roomId },
+      select: {
+        presenterUserId: true,
+        presenterBoardId: true,
+        presenterPageId: true,
+      },
+    });
+  }
+
+  async updatePresenterPage(roomId, userId, boardId, pageId) {
+    const result = await db.room.updateMany({
+      where: { id: roomId, presenterUserId: userId },
+      data: { presenterBoardId: boardId, presenterPageId: pageId },
+    });
+
+    return result.count === 1;
+  }
+
   async getMembership(roomId, userId) {
     return await db.roomMember.findUnique({
       where: {

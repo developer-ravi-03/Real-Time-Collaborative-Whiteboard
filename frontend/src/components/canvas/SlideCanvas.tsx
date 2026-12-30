@@ -27,7 +27,15 @@ import {
 import { addImageToCanvas } from "./CanvasImage";
 
 type SlideCanvasProps = {
+  pageId: string;
+
   canvasData: CanvasData;
+
+  remoteCanvasUpdate?: {
+    pageId: string;
+    canvasData: Record<string, unknown>;
+    userId?: string;
+  } | null;
 
   canEdit: boolean;
 
@@ -47,7 +55,9 @@ type SlideCanvasProps = {
 };
 
 export function SlideCanvas({
+  pageId,
   canvasData,
+  remoteCanvasUpdate,
   canEdit,
   activeTool = "select",
   onHistoryChange,
@@ -101,6 +111,8 @@ export function SlideCanvas({
   const initializingRef = useRef(true);
 
   const loadIdRef = useRef(0);
+
+  const applyingRemoteUpdateRef = useRef(false);
 
   /*
    * ========================================================
@@ -429,6 +441,86 @@ export function SlideCanvas({
       cancelled = true;
     };
   }, [canvasData]);
+
+  /*
+   * ========================================================
+   * REMOTE CANVAS UPDATE
+   * ========================================================
+   *
+   * Remote snapshots must not become local edits or be emitted
+   * back to collaborators.
+   */
+
+  useEffect(() => {
+    const update = remoteCanvasUpdate;
+    const canvas = canvasRef.current;
+    const history = historyRef.current;
+
+    if (
+      !update ||
+      update.pageId !== pageId ||
+      !canvas ||
+      !history ||
+      disposedRef.current ||
+      applyingRemoteUpdateRef.current
+    ) {
+      return;
+    }
+
+    const requestId = ++loadIdRef.current;
+    let cancelled = false;
+
+    const applyRemoteUpdate = async () => {
+      applyingRemoteUpdateRef.current = true;
+      initializingRef.current = true;
+
+      const previousRenderOnAddRemove = canvas.renderOnAddRemove;
+      canvas.renderOnAddRemove = false;
+
+      try {
+        canvas.discardActiveObject();
+        await canvas.loadFromJSON(update.canvasData);
+
+        if (
+          cancelled ||
+          disposedRef.current ||
+          canvasRef.current !== canvas ||
+          requestId !== loadIdRef.current
+        ) {
+          return;
+        }
+
+        canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+        configureSlideCanvas(canvas, canEditRef.current);
+        configureSlideTextEditing(canvas);
+        canvas.discardActiveObject();
+        canvas.requestRenderAll();
+        history.initialize();
+
+        console.info(
+          `[Realtime] Applied slide update from ${update.userId ?? "another user"}`,
+        );
+      } catch (error) {
+        if (!cancelled) {
+          console.error("[Realtime] Failed to apply slide update:", error);
+        }
+      } finally {
+        if (!disposedRef.current && canvasRef.current === canvas) {
+          canvas.renderOnAddRemove = previousRenderOnAddRemove;
+          canvas.requestRenderAll();
+          initializingRef.current = false;
+        }
+
+        applyingRemoteUpdateRef.current = false;
+      }
+    };
+
+    void applyRemoteUpdate();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pageId, remoteCanvasUpdate]);
 
   /*
    * ========================================================

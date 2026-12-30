@@ -66,12 +66,14 @@ export const boardListPresenter = (boards) => {
 /*                         Board Initialization                               */
 /* -------------------------------------------------------------------------- */
 
-export const boardInitializationPresenter = (board) => {
+export const boardInitializationPresenter = (board, currentUserId) => {
   const pages = [...board.pages].sort((a, b) => a.pageNumber - b.pageNumber);
 
   const currentPage = pages[0] || null;
 
   return {
+    currentUserId,
+
     board: {
       id: board.id,
 

@@ -28,5 +28,10 @@ export default function registerConnectionHandler(io, socket) {
     const users = getUsers(socket.currentRoomId);
 
     io.to(socket.currentRoomId).emit("presence:update", users);
+
+    void (async () => {
+      const presenter = await (await import("../../modules/room/room.service.js")).default.getPresenterState(socket.currentRoomId, users);
+      io.to(socket.currentRoomId).emit("presenter:update", presenter);
+    })().catch((error) => console.error("[Socket] Presenter disconnect update failed:", error));
   });
 }

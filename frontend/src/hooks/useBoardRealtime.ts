@@ -6,6 +6,7 @@ import { useAuth } from "@clerk/nextjs";
 
 import { socket } from "@/lib/socket";
 import { useSocketConnection } from "@/hooks/useSocketConnection";
+import type { RoomRole } from "@/types/room";
 
 /*
  * ==========================================================
@@ -24,14 +25,24 @@ export type RoomUser = {
   userId: string;
   displayName: string | null;
   imageUrl: string | null;
+  role: RoomRole;
 };
 
 type PresenceUpdateResponse = RoomUser[];
+
+export type PresenterState = {
+  roomId: string;
+  presenterUserId: string | null;
+  presenterBoardId: string | null;
+  presenterPageId: string | null;
+  presenterOnline: boolean;
+};
 
 type RoomJoinResponse = {
   success: boolean;
   message: string;
   users?: RoomUser[];
+  presenter?: PresenterState | null;
 };
 
 type RoomLeaveResponse = {
@@ -42,6 +53,8 @@ type RoomLeaveResponse = {
 export type CanvasRealtimeUpdate = {
   pageId: string;
   canvasData: Record<string, unknown>;
+  sequence?: number;
+  senderSocketId?: string;
   userId?: string;
 };
 
@@ -82,6 +95,29 @@ type BoardChangeResponse = {
 type RemoteBoardState = {
   roomId: string;
   change: BoardRealtimeChange;
+};
+
+export type PageChangeAction =
+  | "created"
+  | "updated"
+  | "deleted"
+  | "activated";
+
+export type PageRealtimeChange = {
+  boardId: string;
+  pageId: string;
+  action: PageChangeAction;
+  userId?: string;
+};
+
+type PageChangeResponse = {
+  success: boolean;
+  message?: string;
+};
+
+type RemotePageState = {
+  roomId: string;
+  change: PageRealtimeChange;
 };
 
 //member type
@@ -181,11 +217,16 @@ export function useBoardRealtime(roomId: string | null) {
     null,
   );
 
+  const [presenterState, setPresenterState] = useState<PresenterState | null>(null);
+
   const [remoteCanvasState, setRemoteCanvasState] =
     useState<RemoteCanvasState | null>(null);
 
   const [remoteBoardState, setRemoteBoardState] =
     useState<RemoteBoardState | null>(null);
+
+  const [remotePageState, setRemotePageState] =
+    useState<RemotePageState | null>(null);
 
   const [remoteMemberRoleState, setRemoteMemberRoleState] =
     useState<RemoteMemberRoleState | null>(null);
@@ -214,6 +255,8 @@ export function useBoardRealtime(roomId: string | null) {
    */
 
   const joinedRoomIdRef = useRef<string | null>(null);
+  const canvasSequenceRef = useRef(0);
+  const receivedCanvasSequencesRef = useRef<Record<string, number>>({});
 
   /*
    * ========================================================
@@ -240,11 +283,16 @@ export function useBoardRealtime(roomId: string | null) {
   const roomUsers =
     roomUsersState?.roomId === roomId ? roomUsersState.users : [];
 
+  const activePresenter = presenterState?.roomId === roomId ? presenterState : null;
+
   const remoteCanvasUpdate =
     remoteCanvasState?.roomId === roomId ? remoteCanvasState.update : null;
 
   const remoteBoardChange =
     remoteBoardState?.roomId === roomId ? remoteBoardState.change : null;
+
+  const remotePageChange =
+    remotePageState?.roomId === roomId ? remotePageState.change : null;
 
   const remoteMemberRoleChange =
     remoteMemberRoleState?.roomId === roomId
@@ -364,6 +412,7 @@ export function useBoardRealtime(roomId: string | null) {
         {
           pageId,
           canvasData,
+          sequence: ++canvasSequenceRef.current,
         },
         (response: CanvasUpdateResponse) => {
           if (!response?.success) {
@@ -412,6 +461,45 @@ export function useBoardRealtime(roomId: string | null) {
           if (!response?.success) {
             console.warn(
               "[Realtime] Board change rejected:",
+              response?.message ?? "Unknown server error.",
+            );
+          }
+        },
+      );
+
+      return true;
+    },
+    [roomId],
+  );
+
+  const sendPageChange = useCallback(
+    (
+      boardId: string,
+      pageId: string,
+      action: PageChangeAction,
+    ): boolean => {
+      if (!boardId || !pageId) {
+        console.warn("[Realtime] Cannot send page change without boardId/pageId.");
+        return false;
+      }
+
+      if (!socket.connected) {
+        console.warn("[Realtime] Cannot send page change: socket disconnected.");
+        return false;
+      }
+
+      if (!roomId || joinedRoomIdRef.current !== roomId) {
+        console.warn("[Realtime] Cannot send page change: room not joined.");
+        return false;
+      }
+
+      socket.emit(
+        "page:crud-change",
+        { boardId, pageId, action },
+        (response: PageChangeResponse) => {
+          if (!response?.success) {
+            console.warn(
+              "[Realtime] Page change rejected:",
               response?.message ?? "Unknown server error.",
             );
           }
@@ -625,6 +713,7 @@ export function useBoardRealtime(roomId: string | null) {
             roomId,
             users: response.users ?? [],
           });
+          setPresenterState(response.presenter ?? null);
 
           console.info("[Realtime] Joined room:", roomId);
         },
@@ -757,10 +846,14 @@ export function useBoardRealtime(roomId: string | null) {
        * ----------------------------------------------
        */
 
-      setRemoteCanvasState({
-        roomId,
-        update,
-      });
+      const sequenceKey = `${update.senderSocketId ?? update.userId ?? "remote"}:${update.pageId}`;
+      const sequence = Number.isSafeInteger(update.sequence) ? update.sequence! : 0;
+      const previousSequence = receivedCanvasSequencesRef.current[sequenceKey] ?? 0;
+
+      if (sequence > 0 && sequence <= previousSequence) return;
+      if (sequence > 0) receivedCanvasSequencesRef.current[sequenceKey] = sequence;
+
+      setRemoteCanvasState({ roomId, update });
 
       console.info("[Realtime] Received canvas update:", {
         pageId: update.pageId,
@@ -803,6 +896,33 @@ export function useBoardRealtime(roomId: string | null) {
         action: change.action,
         userId: change.userId ?? "another user",
       });
+    };
+
+    const handlePageCrudChanged = (change: PageRealtimeChange) => {
+      if (cancelled || !change) return;
+
+      if (
+        typeof change.boardId !== "string" ||
+        typeof change.pageId !== "string" ||
+        !["created", "updated", "deleted", "activated"].includes(change.action)
+      ) {
+        console.warn("[Realtime] Ignoring invalid page CRUD event.");
+        return;
+      }
+
+      setRemotePageState({ roomId, change });
+
+      console.info("[Realtime] Page changed:", {
+        boardId: change.boardId,
+        pageId: change.pageId,
+        action: change.action,
+        userId: change.userId ?? "another user",
+      });
+    };
+
+    const handlePresenterUpdate = (presenter: PresenterState) => {
+      if (cancelled || !presenter || presenter.roomId !== roomId) return;
+      setPresenterState(presenter);
     };
 
     const handlePresenceUpdate = (users: RoomUser[]) => {
@@ -1020,7 +1140,11 @@ export function useBoardRealtime(roomId: string | null) {
 
     socket.on("board:changed", handleBoardChanged);
 
+    socket.on("page:crud-changed", handlePageCrudChanged);
+
     socket.on("presence:update", handlePresenceUpdate);
+
+    socket.on("presenter:update", handlePresenterUpdate);
 
     socket.on("member:role-changed", handleMemberRoleChanged);
 
@@ -1070,7 +1194,11 @@ export function useBoardRealtime(roomId: string | null) {
 
       socket.off("board:changed", handleBoardChanged);
 
+      socket.off("page:crud-changed", handlePageCrudChanged);
+
       socket.off("presence:update", handlePresenceUpdate);
+
+      socket.off("presenter:update", handlePresenterUpdate);
 
       socket.off("member:role-changed", handleMemberRoleChanged);
 
@@ -1128,11 +1256,19 @@ export function useBoardRealtime(roomId: string | null) {
         current?.roomId === roomId ? null : current,
       );
 
+      setPresenterState((current) =>
+        current?.roomId === roomId ? null : current,
+      );
+
       setRemoteCanvasState((current) =>
         current?.roomId === roomId ? null : current,
       );
 
       setRemoteBoardState((current) =>
+        current?.roomId === roomId ? null : current,
+      );
+
+      setRemotePageState((current) =>
         current?.roomId === roomId ? null : current,
       );
 
@@ -1160,6 +1296,32 @@ export function useBoardRealtime(roomId: string | null) {
    * ========================================================
    */
 
+  const claimPresenter = useCallback((): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if (!socket.connected || !roomId || joinedRoomIdRef.current !== roomId) {
+        resolve(false);
+        return;
+      }
+
+      socket.emit("presenter:claim", (response: { success: boolean }) => {
+        resolve(Boolean(response?.success));
+      });
+    });
+  }, [roomId]);
+
+  const releasePresenter = useCallback((): Promise<boolean> => {
+    return new Promise((resolve) => {
+      if (!socket.connected || !roomId || joinedRoomIdRef.current !== roomId) {
+        resolve(false);
+        return;
+      }
+
+      socket.emit("presenter:release", (response: { success: boolean }) => {
+        resolve(Boolean(response?.success));
+      });
+    });
+  }, [roomId]);
+
   return {
     /*
      * Connection
@@ -1175,6 +1337,9 @@ export function useBoardRealtime(roomId: string | null) {
 
     roomError,
     roomUsers,
+    presenterState: activePresenter,
+    claimPresenter,
+    releasePresenter,
 
     /*
      * Canvas realtime
@@ -1187,6 +1352,8 @@ export function useBoardRealtime(roomId: string | null) {
      */
 
     remoteBoardChange,
+
+    remotePageChange,
 
     remoteMemberRoleChange,
 
@@ -1201,6 +1368,7 @@ export function useBoardRealtime(roomId: string | null) {
 
     sendCanvasUpdate,
     sendBoardChange,
+    sendPageChange,
     sendMemberRemove,
     sendMemberRoleChange,
   };
