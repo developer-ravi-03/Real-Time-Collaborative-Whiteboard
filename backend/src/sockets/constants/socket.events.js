@@ -27,6 +27,10 @@ export const SOCKET_EVENTS = {
 
   PAGE_CHANGE: "page:change",
 
+  PAGE_CRUD_CHANGE: "page:crud-change",
+
+  PAGE_CRUD_CHANGED: "page:crud-changed",
+
   /* ---------------- Boards ---------------- */
 
   BOARD_CHANGE: "board:change",
