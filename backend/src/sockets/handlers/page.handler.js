@@ -94,6 +94,17 @@ export default function registerPageEvents(io, socket) {
           });
         }
 
+        const presenterState = await RoomService.getPresenterState(
+          socket.currentRoomId,
+          io.sockets.adapter.rooms.get(socket.currentRoomId)
+            ? await io.in(socket.currentRoomId).fetchSockets().then((clients) => clients.map((client) => ({ userId: client.user.id })))
+            : [],
+        );
+
+        if (presenterState?.presenterUserId !== socket.user.id || !presenterState.presenterOnline) {
+          return acknowledge({ success: false, message: "Only the active presenter can switch the page for viewers." });
+        }
+
         const page = await PageService.getPage(pageId);
 
         if (!page || page.boardId !== boardId) {
@@ -104,12 +115,29 @@ export default function registerPageEvents(io, socket) {
         }
       }
 
-      socket.to(socket.currentRoomId).emit(SOCKET_EVENTS.PAGE_CRUD_CHANGED, {
-        boardId,
-        pageId,
-        action,
-        userId: socket.user.id,
-      });
+      if (action === "activated") {
+        const saved = await RoomService.updatePresenterPage(
+          socket.currentRoomId,
+          socket.user.id,
+          boardId,
+          pageId,
+        );
+        if (!saved) {
+          return acknowledge({ success: false, message: "Presenter changed. Please retry." });
+        }
+        const presenter = await RoomService.getPresenterState(
+          socket.currentRoomId,
+          await io.in(socket.currentRoomId).fetchSockets().then((clients) => clients.map((client) => ({ userId: client.user.id }))),
+        );
+        io.to(socket.currentRoomId).emit(SOCKET_EVENTS.PRESENTER_UPDATE, presenter);
+      } else {
+        socket.to(socket.currentRoomId).emit(SOCKET_EVENTS.PAGE_CRUD_CHANGED, {
+          boardId,
+          pageId,
+          action,
+          userId: socket.user.id,
+        });
+      }
 
       return acknowledge({ success: true });
     } catch (error) {
