@@ -1,5 +1,6 @@
 import PageService from "../../modules/board/page.service.js";
 import BoardService from "../../modules/board/board.service.js";
+import RoomService from "../../modules/room/room.service.js";
 import { emitCanvasInitialization } from "../utils/canvas.utils.js";
 import { SOCKET_EVENTS } from "../constants/socket.events.js";
 import {
@@ -7,7 +8,7 @@ import {
   ensureSameRoom,
 } from "../utils/socket-auth.utils.js";
 
-const PAGE_ACTIONS = new Set(["created", "updated", "deleted"]);
+const PAGE_ACTIONS = new Set(["created", "updated", "deleted", "activated"]);
 
 export default function registerPageEvents(io, socket) {
   // Existing page selection behaviour: keep this event separate from CRUD.
@@ -78,6 +79,30 @@ export default function registerPageEvents(io, socket) {
       }
 
       if (!ensureSameRoom(socket, board.roomId, acknowledge)) return;
+
+      if (action === "activated") {
+        const membership = await RoomService.getMembership(
+          socket.currentRoomId,
+          socket.user.id,
+        );
+
+        if (!membership || !["OWNER", "ADMIN"].includes(membership.role)) {
+          return acknowledge({
+            success: false,
+            message:
+              "Only room owners and admins can activate a page for viewers.",
+          });
+        }
+
+        const page = await PageService.getPage(pageId);
+
+        if (!page || page.boardId !== boardId) {
+          return acknowledge({
+            success: false,
+            message: "Page does not belong to this board.",
+          });
+        }
+      }
 
       socket.to(socket.currentRoomId).emit(SOCKET_EVENTS.PAGE_CRUD_CHANGED, {
         boardId,
