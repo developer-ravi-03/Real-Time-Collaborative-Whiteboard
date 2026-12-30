@@ -26,6 +26,9 @@ type BoardHeaderProps = {
   roomUsers: RoomUser[];
   currentUserId: string | null;
   presenterOnline: boolean;
+  isPresenter: boolean;
+  canTakePresenterControl: boolean;
+  onTakePresenterControl: () => void;
 };
 
 export function BoardHeader({
@@ -34,6 +37,9 @@ export function BoardHeader({
   roomUsers,
   currentUserId,
   presenterOnline,
+  isPresenter,
+  canTakePresenterControl,
+  onTakePresenterControl,
 }: BoardHeaderProps) {
   const realtime = getRealtimeStatus(realtimeStatus);
 
@@ -121,7 +127,8 @@ export function BoardHeader({
           </div>
           <span className="text-xs text-muted-foreground">{roomUsers.length} online</span>
         </div>
-        {presenterOnline && <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-600 lg:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Presenter online</span>}
+        {presenterOnline && <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-600 lg:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{isPresenter ? "You are presenting" : "Following presenter"}</span>}
+        {canTakePresenterControl && !isPresenter && <button type="button" onClick={onTakePresenterControl} className="rounded-lg border border-border px-3 py-2 text-xs font-medium transition hover:bg-muted">Take control</button>}
         {/* Realtime Status */}
         <div
           title={realtime.description}
