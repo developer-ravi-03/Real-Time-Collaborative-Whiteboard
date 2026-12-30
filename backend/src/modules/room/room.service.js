@@ -339,6 +339,7 @@ class RoomService {
 
     return {
       roomId,
+      ownerId: room.ownerId,
       presenterUserId,
       presenterBoardId,
       presenterPageId,
@@ -361,6 +362,31 @@ class RoomService {
       },
     });
   }
+
+  async releasePresenter(roomId, userId) {
+    const room = await db.room.findUnique({
+      where: { id: roomId },
+      select: { ownerId: true, presenterUserId: true },
+    });
+
+    if (!room || room.presenterUserId !== userId || room.ownerId === userId) {
+      return null;
+    }
+
+    return await db.room.update({
+      where: { id: roomId },
+      data: {
+        presenterUserId: room.ownerId,
+        presenterBoardId: null,
+        presenterPageId: null,
+      },
+      select: {
+        presenterUserId: true,
+        presenterBoardId: true,
+        presenterPageId: true,
+      },
+    });
+  },
 
   async updatePresenterPage(roomId, userId, boardId, pageId) {
     const result = await db.room.updateMany({
