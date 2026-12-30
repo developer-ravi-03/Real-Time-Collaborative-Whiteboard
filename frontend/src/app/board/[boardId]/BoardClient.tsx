@@ -96,6 +96,77 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
   const [pageLoading, setPageLoading] = useState(false);
 
+  const refreshPages = useCallback(async () => {
+    const response = await apiRequest<ApiResponse<BoardPage[]>>(
+      getToken,
+      `/boards/${boardId}/pages`,
+    );
+
+    setPages(response.data);
+
+    return response.data;
+  }, [boardId, getToken]);
+
+
+  /*
+   * ========================================================
+   * PAGE CRUD REALTIME
+   * ========================================================
+   *
+   * REST remains the source of truth. Remote page events refresh
+   * the sidebar and recover the active page if it was deleted.
+   */
+
+  useEffect(() => {
+    if (!remotePageChange || remotePageChange.boardId !== boardId) {
+      return;
+    }
+
+    const refreshTimer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const freshPages = await refreshPages();
+
+          if (
+            remotePageChange.action === "deleted" &&
+            selectedPageId === remotePageChange.pageId
+          ) {
+            const nextPage = freshPages[0];
+
+            if (!nextPage) {
+              setSelectedPageId(null);
+              setCurrentPage(null);
+              return;
+            }
+
+            const response = await apiRequest<ApiResponse<CurrentPage>>(
+              getToken,
+              `/pages/${nextPage.id}`,
+            );
+
+            setSelectedPageId(nextPage.id);
+            setCurrentPage(response.data);
+          }
+        } catch (error) {
+          console.error("[Realtime] Failed to refresh pages:", error);
+          setPageError(
+            error instanceof Error
+              ? error.message
+              : "Failed to synchronize page changes.",
+          );
+        }
+      })();
+    }, 0);
+
+    return () => window.clearTimeout(refreshTimer);
+  }, [
+    boardId,
+    getToken,
+    refreshPages,
+    remotePageChange,
+    selectedPageId,
+  ]);
+
   /*
    * ========================================================
    * CREATE PAGE
@@ -303,65 +374,6 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
   /*
    * ========================================================
-   * PAGE CRUD REALTIME
-   * ========================================================
-   *
-   * REST remains the source of truth. Remote page events refresh
-   * the sidebar and recover the active page if it was deleted.
-   */
-
-  useEffect(() => {
-    if (!remotePageChange || remotePageChange.boardId !== boardId) {
-      return;
-    }
-
-    const refreshTimer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const freshPages = await refreshPages();
-
-          if (
-            remotePageChange.action === "deleted" &&
-            selectedPageId === remotePageChange.pageId
-          ) {
-            const nextPage = freshPages[0];
-
-            if (!nextPage) {
-              setSelectedPageId(null);
-              setCurrentPage(null);
-              return;
-            }
-
-            const response = await apiRequest<ApiResponse<CurrentPage>>(
-              getToken,
-              `/pages/${nextPage.id}`,
-            );
-
-            setSelectedPageId(nextPage.id);
-            setCurrentPage(response.data);
-          }
-        } catch (error) {
-          console.error("[Realtime] Failed to refresh pages:", error);
-          setPageError(
-            error instanceof Error
-              ? error.message
-              : "Failed to synchronize page changes.",
-          );
-        }
-      })();
-    }, 0);
-
-    return () => window.clearTimeout(refreshTimer);
-  }, [
-    boardId,
-    getToken,
-    refreshPages,
-    remotePageChange,
-    selectedPageId,
-  ]);
-
-  /*
-   * ========================================================
    * MEMBER ROLE REALTIME
    * ========================================================
    *
@@ -426,16 +438,6 @@ export default function BoardClient({ boardId }: BoardClientProps) {
    * ========================================================
    */
 
-  const refreshPages = useCallback(async () => {
-    const response = await apiRequest<ApiResponse<BoardPage[]>>(
-      getToken,
-      `/boards/${boardId}/pages`,
-    );
-
-    setPages(response.data);
-
-    return response.data;
-  }, [boardId, getToken]);
 
   /*
    * ========================================================
