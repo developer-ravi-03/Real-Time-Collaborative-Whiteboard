@@ -1219,9 +1219,23 @@ export default function BoardClient({ boardId }: BoardClientProps) {
         roomUsers={roomUsers}
         currentUserId={userId ?? null}
         presenterOnline={presenterOnline}
+        presenterName={
+          roomUsers.find((user) => user.userId === presenterState?.presenterUserId)
+            ?.displayName ?? null
+        }
         isPresenter={isPresenter}
         canTakePresenterControl={yourRole === "OWNER" || yourRole === "ADMIN"}
         onTakePresenterControl={async () => {
+          const currentPresenterName =
+            roomUsers.find((user) => user.userId === presenterState?.presenterUserId)
+              ?.displayName ?? "the current presenter";
+          const confirmed = window.confirm(
+            presenterOnline
+              ? `Take presentation control from ${currentPresenterName}? Viewers will start following your page instead.`
+              : "Become the active presenter? Viewers will follow your page.",
+          );
+          if (!confirmed) return;
+
           const claimed = await claimPresenter();
           if (!claimed) {
             setPageError("Could not take presentation control. Please try again.");
