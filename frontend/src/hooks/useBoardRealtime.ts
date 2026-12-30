@@ -1226,6 +1226,10 @@ export function useBoardRealtime(roomId: string | null) {
         current?.roomId === roomId ? null : current,
       );
 
+      setRemotePageState((current) =>
+        current?.roomId === roomId ? null : current,
+      );
+
       setRemoteMemberRemovedState((current) =>
         current?.roomId === roomId ? null : current,
       );
