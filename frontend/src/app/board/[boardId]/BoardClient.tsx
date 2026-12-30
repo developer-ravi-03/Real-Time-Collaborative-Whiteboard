@@ -205,7 +205,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
 
           if (
             remotePageChange.action === "activated" &&
-            (yourRole === "VIEWER" || yourRole === "EDITOR")
+            yourRole === "VIEWER"
           ) {
             const activePage = freshPages.find(
               (page) => page.id === remotePageChange.pageId,
