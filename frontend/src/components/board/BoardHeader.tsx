@@ -26,6 +26,7 @@ type BoardHeaderProps = {
   roomUsers: RoomUser[];
   currentUserId: string | null;
   presenterOnline: boolean;
+  presenterName: string | null;
   isPresenter: boolean;
   canTakePresenterControl: boolean;
   onTakePresenterControl: () => void;
@@ -37,6 +38,7 @@ export function BoardHeader({
   roomUsers,
   currentUserId,
   presenterOnline,
+  presenterName,
   isPresenter,
   canTakePresenterControl,
   onTakePresenterControl,
@@ -127,8 +129,25 @@ export function BoardHeader({
           </div>
           <span className="text-xs text-muted-foreground">{roomUsers.length} online</span>
         </div>
-        {presenterOnline && <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-600 lg:inline-flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{isPresenter ? "You are presenting" : "Following presenter"}</span>}
-        {canTakePresenterControl && !isPresenter && <button type="button" onClick={onTakePresenterControl} className="rounded-lg border border-border px-3 py-2 text-xs font-medium transition hover:bg-muted">Take control</button>}
+        {presenterOnline && (
+          <span
+            title={isPresenter ? "You are the active presenter" : `Following ${presenterName || "the active presenter"}`}
+            className="inline-flex max-w-[230px] items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-600"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
+            <span className="truncate">{isPresenter ? "You are presenting" : `Following: ${presenterName || "Presenter"}`}</span>
+          </span>
+        )}
+        {canTakePresenterControl && !isPresenter && (
+          <button
+            type="button"
+            onClick={onTakePresenterControl}
+            className="rounded-lg border border-border px-3 py-2 text-xs font-medium transition hover:bg-muted"
+            title={presenterOnline ? `Request to take control from ${presenterName || "the current presenter"}` : "Become the presenter"}
+          >
+            Take control
+          </button>
+        )}
         {/* Realtime Status */}
         <div
           title={realtime.description}
