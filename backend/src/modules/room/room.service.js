@@ -84,6 +84,7 @@ class RoomService {
           slug,
           roomCode,
           ownerId: userId,
+          presenterUserId: userId,
         },
       });
 
@@ -264,6 +265,85 @@ class RoomService {
   /**
    * Get membership of a user in a room
    */
+  async getPresenterState(roomId, onlineUsers = []) {
+    const room = await db.room.findUnique({
+      where: { id: roomId },
+      select: {
+        ownerId: true,
+        presenterUserId: true,
+        presenterBoardId: true,
+        presenterPageId: true,
+        memberships: {
+          where: { role: { in: ["OWNER", "ADMIN"] } },
+          orderBy: [{ role: "asc" }, { joinedAt: "asc" }],
+          select: { userId: true, role: true, joinedAt: true },
+        },
+      },
+    });
+
+    if (!room) return null;
+
+    const onlineIds = new Set(onlineUsers.map((user) => user.userId));
+    let presenterUserId = room.presenterUserId;
+    let presenterOnline = Boolean(presenterUserId && onlineIds.has(presenterUserId));
+
+    if (!presenterOnline) {
+      const onlineOwner = room.memberships.find(
+        (member) => member.role === "OWNER" && onlineIds.has(member.userId),
+      );
+      const onlineAdmin = room.memberships.find(
+        (member) => member.role === "ADMIN" && onlineIds.has(member.userId),
+      );
+      const nextPresenter = onlineOwner ?? onlineAdmin;
+
+      if (nextPresenter) {
+        presenterUserId = nextPresenter.userId;
+        presenterOnline = true;
+        await db.room.update({
+          where: { id: roomId },
+          data: {
+            presenterUserId,
+            presenterBoardId: null,
+            presenterPageId: null,
+          },
+        });
+      }
+    }
+
+    return {
+      roomId,
+      presenterUserId,
+      presenterBoardId: room.presenterBoardId,
+      presenterPageId: room.presenterPageId,
+      presenterOnline,
+    };
+  }
+
+  async claimPresenter(roomId, userId) {
+    return await db.room.update({
+      where: { id: roomId },
+      data: {
+        presenterUserId: userId,
+        presenterBoardId: null,
+        presenterPageId: null,
+      },
+      select: {
+        presenterUserId: true,
+        presenterBoardId: true,
+        presenterPageId: true,
+      },
+    });
+  }
+
+  async updatePresenterPage(roomId, userId, boardId, pageId) {
+    const result = await db.room.updateMany({
+      where: { id: roomId, presenterUserId: userId },
+      data: { presenterBoardId: boardId, presenterPageId: pageId },
+    });
+
+    return result.count === 1;
+  }
+
   async getMembership(roomId, userId) {
     return await db.roomMember.findUnique({
       where: {
