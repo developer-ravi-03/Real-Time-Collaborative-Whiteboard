@@ -13,6 +13,10 @@ export const SOCKET_EVENTS = {
 
   PRESENCE_UPDATE: "presence:update",
 
+  PRESENTER_CLAIM: "presenter:claim",
+
+  PRESENTER_UPDATE: "presenter:update",
+
   /* ---------------- Canvas ---------------- */
 
   CANVAS_INIT: "canvas:init",
