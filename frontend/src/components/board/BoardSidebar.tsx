@@ -13,6 +13,8 @@ type BoardSidebarProps = {
   canCreatePage: boolean;
   canEditPage: boolean;
   canDeletePage: boolean;
+  canNavigatePages?: boolean;
+  presenterOnline?: boolean;
 
   onSelectPage: (pageId: string) => void;
   onCreatePage: () => void;
@@ -27,6 +29,8 @@ export function BoardSidebar({
   canCreatePage,
   canEditPage,
   canDeletePage,
+  canNavigatePages = true,
+  presenterOnline = false,
   onSelectPage,
   onCreatePage,
   onEditPage,
@@ -45,6 +49,7 @@ export function BoardSidebar({
             <p className="mt-1 text-xs text-muted-foreground">
               {pages.length} {pages.length === 1 ? "page" : "pages"}
             </p>
+            {!canNavigatePages && presenterOnline && <p className="mt-2 max-w-[190px] text-[11px] leading-relaxed text-emerald-600">Following the presenter. Page navigation is locked.</p>}
           </div>
 
           {canCreatePage && (
@@ -96,10 +101,13 @@ export function BoardSidebar({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!canNavigatePages) return;
                     setOpenMenuId(null);
                     onSelectPage(page.id);
                   }}
-                  className="w-full p-3 text-left cursor-pointer"
+                  disabled={!canNavigatePages}
+                  aria-disabled={!canNavigatePages}
+                  className={`w-full p-3 text-left ${canNavigatePages ? "cursor-pointer" : "cursor-not-allowed opacity-75"}`}
                 >
                   <div className="flex items-center gap-3 pr-7">
                     {/* Icon */}
