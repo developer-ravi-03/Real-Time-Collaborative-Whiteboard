@@ -284,9 +284,25 @@ class RoomService {
     if (!room) return null;
 
     const onlineIds = new Set(onlineUsers.map((user) => user.userId));
-    let presenterUserId = room.presenterUserId;
-    let presenterOnline = Boolean(presenterUserId && onlineIds.has(presenterUserId));
+    const eligiblePresenterIds = new Set(
+      room.memberships.map((member) => member.userId),
+    );
 
+    // A user who was demoted/removed must never retain presenter privileges.
+    let presenterUserId = eligiblePresenterIds.has(room.presenterUserId)
+      ? room.presenterUserId
+      : null;
+    let presenterBoardId =
+      presenterUserId === room.presenterUserId ? room.presenterBoardId : null;
+    let presenterPageId =
+      presenterUserId === room.presenterUserId ? room.presenterPageId : null;
+
+    let presenterOnline = Boolean(
+      presenterUserId && onlineIds.has(presenterUserId),
+    );
+
+    // Keep the current presenter while online. If they disconnect, prefer the
+    // owner, then the earliest joined online admin. Only one user is selected.
     if (!presenterOnline) {
       const onlineOwner = room.memberships.find(
         (member) => member.role === "OWNER" && onlineIds.has(member.userId),
@@ -298,23 +314,34 @@ class RoomService {
 
       if (nextPresenter) {
         presenterUserId = nextPresenter.userId;
+        presenterBoardId = null;
+        presenterPageId = null;
         presenterOnline = true;
-        await db.room.update({
-          where: { id: roomId },
-          data: {
-            presenterUserId,
-            presenterBoardId: null,
-            presenterPageId: null,
-          },
-        });
       }
+    }
+
+    // Persist role invalidation and automatic handover. If nobody eligible is
+    // online, retain a still-eligible offline presenter for reconnect recovery.
+    if (
+      presenterUserId !== room.presenterUserId ||
+      presenterBoardId !== room.presenterBoardId ||
+      presenterPageId !== room.presenterPageId
+    ) {
+      await db.room.update({
+        where: { id: roomId },
+        data: {
+          presenterUserId,
+          presenterBoardId,
+          presenterPageId,
+        },
+      });
     }
 
     return {
       roomId,
       presenterUserId,
-      presenterBoardId: room.presenterBoardId,
-      presenterPageId: room.presenterPageId,
+      presenterBoardId,
+      presenterPageId,
       presenterOnline,
     };
   }
