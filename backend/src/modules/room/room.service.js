@@ -400,7 +400,7 @@ class RoomService {
         presenterPageId: true,
       },
     });
-  },
+  }
 
   async updatePresenterPage(roomId, userId, boardId, pageId) {
     const result = await db.room.updateMany({
