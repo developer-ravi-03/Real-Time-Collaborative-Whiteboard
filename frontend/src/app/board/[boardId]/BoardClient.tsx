@@ -262,6 +262,7 @@ export default function BoardClient({ boardId }: BoardClientProps) {
     refreshPages,
     remotePageChange,
     selectedPageId,
+    yourRole,
   ]);
 
 
